@@ -1,0 +1,841 @@
+  const phone = (answer(responses.attendeePhoneNumber) || String(attendee.phoneNumber ?? "")).replace(/[^0-9+()\-\s]/g, "").trim().slice(0, 30) || null;
+  const country = answer(responses.country);
+  const notes = answer(responses.notes);
+  const minutes = Number(p.length) || (p.startTime && p.endTime ? Math.round((+new Date(String(p.endTime)) - +new Date(String(p.startTime))) / 60000) : 0);
+
+  const details = (heading: string) =>
+    [
+      `${heading} ${when(p.startTime)}${minutes ? ` (${minutes} minutes)` : ""}`,
+      `How: ${howWeMeet(p, responses)}`,
+      country && `Country: ${country}`,
+      notes && `Notes: ${notes}`,
+      `Booking ref: ${uid}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+  const db = createAdminClient();
+  const findByRef = async (ref: string) => {
+    if (!ref) return null;
+    const { data } = await db.from("leads").select("id, message").eq("source", "booking").ilike("message", `%Booking ref: ${ref}%`).limit(1).maybeSingle();
+    return data;
+  };
+
+  if (trigger === "BOOKING_CANCELLED") {
+    const lead = await findByRef(uid);
+    if (!lead) return ok({ note: "no matching enquiry" });
+    const reason = String(p.cancellationReason ?? "").trim();
+    const line = `Cancelled${reason ? `: ${reason}` : ""} (was ${when(p.startTime)})`;
+    await db
+      .from("leads")
+      .update({ message: `${line}\n\n${lead.message ?? ""}`.slice(0, 4000), updated_at: new Date().toISOString() })
+      .eq("id", lead.id);
+    return ok({ updated: lead.id });
+  }
+
+  if (trigger === "BOOKING_RESCHEDULED") {
+    const lead = await findByRef(String(p.rescheduleUid ?? p.fromReschedule ?? ""));
+    if (lead) {
+      await db
+        .from("leads")
+        .update({ message: `${details("Rescheduled to")}\n\nBefore:\n${lead.message ?? ""}`.slice(0, 4000), updated_at: new Date().toISOString() })
+        .eq("id", lead.id);
+      return ok({ updated: lead.id });
+    }
+  }
+
+  // New booking (or a reschedule we hadn't seen): one enquiry per booking, even if Cal.com retries
+  if (await findByRef(uid)) return ok({ note: "already saved" });
+  const { data, error } = await db
+    .from("leads")
+    .insert({
+      source: "booking",
+      name,
+      email,
+      phone,
+      interest: ["Free consultation", country].filter(Boolean).join(" · ").slice(0, 200),
+      message: details("Free consultation booked for").slice(0, 4000),
+    })
+    .select("id")
+    .single();
+  if (error) {
+    console.error("[cal webhook] could not save:", error.message);
+    return Response.json({ ok: false, error: "could not save" }, { status: 500 });
+  }
+  return ok({ created: data.id });
+}
+#==EDU:FILE src/app/sitemap.ts
+import type { MetadataRoute } from "next";
+import { site } from "@/config/site";
+import { countryInfo, prebuiltUniversityIds, universityHref } from "@/lib/catalogue";
+import { getLibrary, getSiteContent } from "@/lib/content";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const [c, lib, unis] = await Promise.all([getSiteContent(), getLibrary(), prebuiltUniversityIds()]);
+  const pages = [
+    "",
+    "/destinations",
+    "/services",
+    "/universities",
+    "/scholarships",
+    "/success-stories",
+    "/news",
+    "/faqs",
+    "/about",
+    "/contact",
+    "/book",
+    "/privacy",
+    "/apply",
+    "/check-eligibility",
+    ...(c.sections.courseFinder ? ["/course-finder"] : []),
+  ];
+  return [
+    ...pages.map((p) => ({ url: `${site.url}${p}`, changeFrequency: "weekly" as const, priority: p === "" ? 1 : 0.7 })),
+    ...lib.destinations.map((d) => ({ url: `${site.url}/destinations/${d.id}`, changeFrequency: "monthly" as const, priority: 0.8 })),
+    ...lib.destinations
+      .filter((d) => countryInfo(d.id))
+      .map((d) => ({ url: `${site.url}/destinations/${d.id}/universities`, changeFrequency: "monthly" as const, priority: 0.6 })),
+    ...unis.map((id) => ({ url: `${site.url}${universityHref(id)}`, changeFrequency: "monthly" as const, priority: 0.5 })),
+    ...lib.posts.map((p) => ({ url: `${site.url}/news/${p.slug}`, lastModified: p.date, changeFrequency: "yearly" as const, priority: 0.5 })),
+  ];
+}
+#==EDU:FILE src/components/booking/BookingCalendar.tsx
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { BOOKING, BOOKING_COUNTRIES, bookingUrl } from "@/lib/booking";
+
+const NS = "edusphere";
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- Cal.com's loader snippet, typed loosely on purpose */
+/** Cal.com's own loader snippet: defines window.Cal (queueing calls) and loads embed.js once. */
+function loadCal(): any {
+  const w = window as any;
+  if (!w.Cal) {
+    const push = (api: any, args: any) => api.q.push(args);
+    w.Cal = function (...args: any[]) {
+      const cal = w.Cal;
+      if (!cal.loaded) {
+        cal.ns = {};
+        cal.q = cal.q || [];
+        const script = document.createElement("script");
+        script.src = BOOKING.embedScript;
+        script.async = true;
+        document.head.appendChild(script);
+        cal.loaded = true;
+      }
+      if (args[0] === "init") {
+        const api: any = (...a: any[]) => push(api, a);
+        api.q = [];
+        const namespace = args[1];
+        if (typeof namespace === "string") {
+          cal.ns[namespace] = cal.ns[namespace] || api;
+          push(cal.ns[namespace], args);
+          push(cal, ["initNamespace", namespace]);
+        } else push(cal, args);
+        return;
+      }
+      push(cal, args);
+    };
+  }
+  return w.Cal;
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/**
+ * The booking calendar (Cal.com inline embed). Picks up ?country=uk etc. and fills in the
+ * "Which country do you want to study in?" question. If the calendar can't load (blocked
+ * script, offline), it offers the same booking page on Cal.com instead.
+ */
+export function BookingCalendar() {
+  const box = useRef<HTMLDivElement>(null);
+  const started = useRef(false);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || started.current) return;
+    started.current = true;
+    const country = BOOKING_COUNTRIES[new URLSearchParams(window.location.search).get("country") ?? ""];
+    try {
+      const Cal = loadCal();
+      Cal("init", NS, { origin: BOOKING.origin });
+      const api = Cal.ns[NS];
+      api("inline", {
+        elementOrSelector: el,
+        calLink: BOOKING.calLink,
+        config: { layout: "month_view", theme: "dark", ...(country ? { country } : {}) },
+      });
+      api("ui", {
+        theme: "dark",
+        layout: "month_view",
+        hideEventTypeDetails: false,
+        cssVarsPerTheme: {
+          dark: {
+            "cal-brand": "#449AA8",
+            "cal-bg": "#102a41",
+            "cal-bg-muted": "#13304a",
+            "cal-bg-emphasis": "#1d4363",
+            "cal-bg-subtle": "#163652",
+            "cal-border": "rgba(255,255,255,0.12)",
+            "cal-border-subtle": "rgba(255,255,255,0.08)",
+          },
+          light: { "cal-brand": "#2C6085" },
+        },
+      });
+      api("on", { action: "linkReady", callback: () => setState("ready") });
+      api("on", { action: "linkFailed", callback: () => setState("failed") });
+    } catch {
+      /* the timeout below shows the fallback link */
+    }
+    const t = window.setTimeout(() => setState((s) => (s === "loading" ? "failed" : s)), 20000);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  return (
+    <div>
+      {state !== "ready" && (
+        <div className="flex min-h-40 flex-col items-center justify-center gap-4 px-4 py-10 text-center" aria-live="polite">
+          {state === "loading" ? (
+            <>
+              <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-teal-light" aria-hidden="true" />
+              <p className="text-sm text-white/60">Loading the calendar…</p>
+            </>
+          ) : (
+            <>
+              <p className="text-white/80">The calendar didn&apos;t load here.</p>
+              <a
+                href={bookingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-teal px-5 py-3 font-semibold text-white transition hover:bg-teal-light"
+              >
+                Open the booking page
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </>
+          )}
+        </div>
+      )}
+      <div ref={box} className={`w-full overflow-auto ${state === "failed" ? "hidden" : ""}`} style={{ minHeight: state === "ready" ? 560 : 0 }} />
+    </div>
+  );
+}
+#==EDU:FILE src/components/home/Contact.tsx
+import Link from "next/link";
+import { ArrowRight, CalendarDays, Clock, Mail, MapPin, Navigation, Phone } from "lucide-react";
+import { appleDirections, googleDirections, googleMapEmbed } from "@/config/site";
+import { WhatsAppIcon } from "@/components/icons";
+import { Reveal } from "@/components/ui/Reveal";
+import { SectionHeading } from "@/components/ui/SectionHeading";
+import { telHref, whatsappHref, type ContactPoint, type Office } from "@/lib/content";
+
+export function OfficeCard({ office: o, withMap }: { office: Office; withMap: boolean }) {
+  return (
+    <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-panel/60">
+      {withMap && (
+        <div className="relative aspect-[16/10] w-full bg-panel">
+          <iframe
+            title={`Map of ${o.legalName || o.name}`}
+            src={googleMapEmbed(o.mapQuery)}
+            className="absolute inset-0 h-full w-full border-0 [filter:invert(0.9)_hue-rotate(180deg)_saturate(0.6)_brightness(0.95)]"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+          />
+        </div>
+      )}
+      <div className="p-6 sm:p-8">
+        <div className="flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/flags/${o.countryCode}.svg`} alt="" className="h-5 w-7 rounded-[3px] object-cover ring-1 ring-white/20" />
+          <span className="text-xs font-bold uppercase tracking-[0.2em] text-teal-light">
+            {o.isHeadOffice ? "Head office · " : ""}
+            {o.name}
+          </span>
+        </div>
+        <p className="mt-4 flex items-start gap-3 text-white/85">
+          <MapPin className="mt-1 h-5 w-5 shrink-0 text-white/50" aria-hidden="true" />
+          <span>
+            {o.legalName && <span className="block font-bold text-white">{o.legalName}</span>}
+            {o.addressLines.map((l) => (
+              <span key={l} className="block">
+                {l}
+              </span>
+            ))}
+          </span>
+        </p>
+        {o.hours.length > 0 && (
+          <div className="mt-4 flex items-start gap-3 text-sm text-white/75">
+            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-white/50" aria-hidden="true" />
+            <ul className="grid gap-0.5">
+              {o.hours.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {o.contacts.length > 0 && (
+          <ul className="mt-4 grid gap-1.5 text-sm">
+            {o.contacts.map((ct) => (
+              <li key={`${ct.kind}-${ct.value}`}>
+                <a
+                  href={ct.kind === "email" ? `mailto:${ct.value}` : ct.kind === "whatsapp" ? whatsappHref(ct.value) : telHref(ct.value)}
+                  className="text-white/75 transition hover:text-white"
+                >
+                  <span className="text-white/45">{ct.label}: </span>
+                  {ct.value}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          <a
+            href={googleDirections(o.mapQuery)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-deep transition hover:bg-mist"
+          >
+            <Navigation className="h-4 w-4" aria-hidden="true" />
+            Google Maps
+          </a>
+          <a
+            href={appleDirections(o.mapQuery)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5"
+          >
+            <Navigation className="h-4 w-4" aria-hidden="true" />
+            Apple Maps
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Contact({
+  offices,
+  contacts,
+  whatsapp,
+}: {
+  offices: Office[];
+  contacts: ContactPoint[];
+  whatsapp: string;
+}) {
+  const phone = contacts.find((c) => c.kind === "phone" && c.primary) ?? contacts.find((c) => c.kind === "phone");
+  const email = contacts.find((c) => c.kind === "email" && c.primary) ?? contacts.find((c) => c.kind === "email");
+  const [head, ...others] = offices;
+
+  return (
+    <section id="contact" className="relative scroll-mt-20 overflow-hidden bg-deeper py-24 sm:py-32">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 left-1/3 h-[30rem] w-[30rem] rounded-full bg-navy/30 blur-[120px]" />
+
+      <div className="relative mx-auto grid max-w-7xl gap-14 px-5 sm:px-8 lg:grid-cols-[1fr_1.1fr] lg:items-start">
+        <div>
+          <SectionHeading
+            eyebrow="Free consultation"
+            title={
+              <>
+                Start with a<span className="text-teal-light"> conversation.</span>
+              </>
+            }
+            intro="Tell us where you are and where you'd like to be. Your first consultation is free, in person at our office or online, for students and parents alike."
+          />
+
+          <Reveal delay={0.1} className="mt-10 grid gap-3 sm:max-w-md">
+            <Link href="/book" className="group flex items-center gap-4 rounded-2xl bg-teal px-5 py-4 text-white transition hover:bg-teal-light">
+              <CalendarDays className="h-6 w-6" aria-hidden="true" />
+              <span className="flex-1">
+                <span className="block font-bold">Book a time online</span>
+                <span className="block text-sm text-white/80">Video call, phone call or at our office</span>
+              </span>
+              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </Link>
+            <a
+              href={whatsappHref(whatsapp, "Hi Edusphere, I'd like to book a free consultation.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group flex items-center gap-4 rounded-2xl border border-white/12 px-5 py-4 text-white transition hover:border-white/30 hover:bg-white/[0.03]"
+            >
+              <WhatsAppIcon className="h-6 w-6 text-[#25D366]" />
+              <span className="flex-1">
+                <span className="block font-bold">Book on WhatsApp</span>
+                <span className="block text-sm text-white/60">Usually the quickest way to reach us</span>
+              </span>
+            </a>
+            {phone && (
+              <a
+                href={telHref(phone.value)}
+                className="flex items-center gap-4 rounded-2xl border border-white/12 px-5 py-4 transition hover:border-white/30 hover:bg-white/[0.03]"
+              >
+                <Phone className="h-5.5 w-5.5 text-teal-light" aria-hidden="true" />
+                <span>
+                  <span className="block font-bold text-white">{phone.value}</span>
+                  <span className="block text-sm text-white/60">{phone.label}</span>
+                </span>
+              </a>
+            )}
+            {email && (
+              <a
+                href={`mailto:${email.value}`}
+                className="flex items-center gap-4 rounded-2xl border border-white/12 px-5 py-4 transition hover:border-white/30 hover:bg-white/[0.03]"
+              >
+                <Mail className="h-5.5 w-5.5 text-teal-light" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block truncate font-bold text-white">{email.value}</span>
+                  <span className="block text-sm text-white/60">{email.label}</span>
+                </span>
+              </a>
+            )}
+          </Reveal>
+          <Link href="/contact#enquiry" className="group mt-6 inline-flex items-center gap-2 text-sm font-semibold text-teal-light hover:underline">
+            Prefer to write? Send us an enquiry
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {head && (
+          <Reveal delay={0.15} className="grid gap-5">
+            <OfficeCard office={head} withMap />
+            {others.length > 0 && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                {others.map((o) => (
+                  <OfficeCard key={o.id} office={o} withMap={false} />
+                ))}
+              </div>
+            )}
+          </Reveal>
+        )}
+      </div>
+    </section>
+  );
+}
+#==EDU:FILE src/components/home/Hero.tsx
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { flagStrip } from "@/config/site";
+import { WhatsAppIcon } from "@/components/icons";
+import { FlagGlobe } from "./FlagGlobe";
+
+type HeroCopy = { eyebrow: string; titleLine1: string; titleLine2: string; intro: string; note: string };
+
+export function Hero({ hero, whatsapp }: { hero: HeroCopy; whatsapp: string }) {
+  return (
+    <section className="relative isolate overflow-hidden">
+      {/* background: soft glows and a faint map grid */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+        <div className="absolute -top-40 -left-40 h-[36rem] w-[36rem] rounded-full bg-navy/40 blur-[120px]" />
+        <div className="absolute top-20 right-[-10rem] h-[30rem] w-[30rem] rounded-full bg-teal/25 blur-[120px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.035)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_40%,#000,transparent)]" />
+      </div>
+
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 pt-10 pb-14 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:pt-16 lg:pb-20">
+        <div className="relative z-10">
+          {hero.eyebrow && (
+            <p className="hero-in inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-white/80 backdrop-blur" style={{ ["--d" as string]: "0s" }}>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-light" aria-hidden="true" />
+              <span>{hero.eyebrow}</span>
+            </p>
+          )}
+
+          <h1 className="mt-6 text-[clamp(2.7rem,7.5vw,5.4rem)] font-extrabold leading-[0.98] tracking-[-0.035em]">
+            <span className="hero-in block" style={{ ["--d" as string]: "0.08s" }}>
+              {hero.titleLine1}
+            </span>
+            {/* The animation sits on a wrapper: Safari can drop gradient text that is itself animated */}
+            <span className="hero-in block" style={{ ["--d" as string]: "0.18s" }}>
+              <span className="block bg-[linear-gradient(100deg,#5cc0cf,#5a9bd1_55%,#a9d4f0)] bg-clip-text pb-2 text-transparent [-webkit-box-decoration-break:clone]">
+                {hero.titleLine2}
+              </span>
+            </span>
+          </h1>
+
+          <p className="hero-in mt-6 max-w-xl text-lg leading-relaxed text-white/75" style={{ ["--d" as string]: "0.3s" }}>
+            {hero.intro}
+          </p>
+
+          <div className="hero-in mt-9 flex flex-col gap-3 sm:flex-row sm:items-center" style={{ ["--d" as string]: "0.42s" }}>
+            <Link
+              href="/book"
+              className="group inline-flex items-center justify-center gap-2 rounded-full bg-teal px-6 py-3.5 font-semibold text-white shadow-[0_14px_40px_-12px_rgba(68,154,168,0.9)] transition hover:bg-teal-light"
+            >
+              Book a free consultation
+              <ArrowRight className="h-4.5 w-4.5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </Link>
+            <a
+              href={whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5 hover:ring-white/45"
+            >
+              <WhatsAppIcon className="h-5 w-5 text-[#25D366]" />
+              Chat on WhatsApp
+            </a>
+          </div>
+
+          <p className="hero-in mt-8 text-sm text-white/55" style={{ ["--d" as string]: "0.54s" }}>
+            {hero.note}
+          </p>
+        </div>
+
+        <div className="hero-in relative" style={{ ["--d" as string]: "0.2s" }}>
+          <FlagGlobe />
+        </div>
+      </div>
+
+      {/* flag strip */}
+      <div className="relative border-y border-white/8 bg-white/[0.02] py-4">
+        <div className="overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+          <ul className="marquee-track flex w-max animate-marquee-slow" aria-label="Countries we guide students to">
+            {[0, 1].map((copy) =>
+              flagStrip.map((f) => (
+                <li
+                  key={`${copy}-${f.code}`}
+                  aria-hidden={copy > 0 || undefined}
+                  className="group flex shrink-0 items-center gap-3 pr-10"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/flags/${f.code}.svg`}
+                    alt=""
+                    className="flag-wave h-5 w-7 rounded-[3px] object-cover ring-1 ring-white/20"
+                  />
+                  <span className="text-sm font-semibold text-white/70 transition-colors group-hover:text-white">{f.name}</span>
+                </li>
+              )),
+            )}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+#==EDU:FILE src/components/layout/Header.tsx
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronDown, ChevronRight, ClipboardCheck, Menu, Search, X } from "lucide-react";
+import { Logo } from "@/components/brand/Logo";
+import { eligibilityHref, POPULAR_COURSES, universityHref } from "@/lib/catalogue-shared";
+
+export type NavItem = { href: string; label: string };
+export type StudyCountry = {
+  id: string;
+  name: string;
+  flag: string;
+  summary: string;
+  universities: number;
+  courses: number;
+  regionLabel: string;
+  locations: { value: string; label: string }[];
+  top: { id: string; name: string }[];
+};
+export type StudyMenuProps = { countries: StudyCountry[]; destinationPages: boolean; courseFinder: boolean };
+
+const fmt = (n: number) => n.toLocaleString("en-IN");
+const countryHome = (c: StudyCountry, m: StudyMenuProps) => (m.destinationPages ? `/destinations/${c.id}` : `/destinations/${c.id}/universities`);
+const listHref = (c: StudyCountry, params: Record<string, string>) => `/destinations/${c.id}/universities?${new URLSearchParams(params)}`;
+const courseHref = (c: StudyCountry, p: (typeof POPULAR_COURSES)[number]) =>
+  c.courses > 0 ? listHref(c, { level: p.level, subject: p.subject }) : eligibilityHref({ country: c.id, level: p.level, course: p.course });
+
+/**
+ * Sticky header. Its layout height never changes (so the page never jumps);
+ * only the visible bar gets slimmer once you scroll. The background is a
+ * separate layer painted *under* the content (no negative z-index), which
+ * Safari on iPhone renders reliably.
+ */
+export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }) {
+  const destinations = study.countries;
+  const pathname = usePathname();
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [destOpen, setDestOpen] = useState(false);
+  const [active, setActive] = useState(destinations[0]?.id ?? "");
+  const current = destinations.find((d) => d.id === active) ?? destinations[0];
+  const [menuTop, setMenuTop] = useState(72);
+  const bar = useRef<HTMLDivElement>(null);
+  const destRef = useRef<HTMLDivElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Close menus when the page changes.
+  const [lastPath, setLastPath] = useState(pathname);
+  if (lastPath !== pathname) {
+    setLastPath(pathname);
+    setOpen(false);
+    setDestOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => setMenuTop(Math.max(0, Math.floor(bar.current?.getBoundingClientRect().bottom ?? 72)));
+    measure();
+    const settle = setTimeout(measure, 350); // again once a scroll or the bar's height change has settled
+    document.documentElement.style.overflow = "hidden";
+    window.addEventListener("resize", measure);
+    return () => {
+      clearTimeout(settle);
+      document.documentElement.style.overflow = "";
+      window.removeEventListener("resize", measure);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      setDestOpen(false);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (destRef.current && !destRef.current.contains(e.target as Node)) setDestOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, []);
+
+  const solid = scrolled || open;
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const hoverOpen = (v: boolean) => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (v) setDestOpen(true);
+    else closeTimer.current = setTimeout(() => setDestOpen(false), 140);
+  };
+  const linkClass = (href: string) =>
+    `relative whitespace-nowrap rounded-full px-[0.4rem] py-2 text-[0.84rem] 2xl:px-3 font-medium transition-colors hover:bg-white/5 hover:text-white ${
+      isActive(href) ? "text-white" : "text-white/75"
+    }`;
+
+  return (
+    <header className="pointer-events-none sticky top-0 z-50 h-[4.5rem]">
+      <div ref={bar} className={`pointer-events-auto relative transition-[height] duration-300 ${scrolled ? "h-16" : "h-[4.5rem]"}`}>
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 border-b transition-[background-color,border-color,box-shadow] duration-300 ${
+            solid ? "border-white/10 bg-[#0d2236f2] shadow-[0_10px_30px_-18px_rgba(0,0,0,0.7)] backdrop-blur-xl" : "border-transparent bg-transparent"
+          }`}
+        />
+        <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-5 sm:px-8 2xl:gap-6">
+          <Link href="/" aria-label="Edusphere Overseas home" className="rounded-lg" onClick={() => setOpen(false)}>
+            <Logo introTarget />
+          </Link>
+
+          <nav aria-label="Main" className="hidden items-center gap-0.5 xl:flex">
+            {destinations.length > 0 && current && (
+              <div ref={destRef} onPointerEnter={(e) => e.pointerType === "mouse" && hoverOpen(true)} onPointerLeave={(e) => e.pointerType === "mouse" && hoverOpen(false)}>
+                <button
+                  type="button"
+                  aria-expanded={destOpen}
+                  aria-controls="study-menu"
+                  onClick={() => setDestOpen((v) => !v)}
+                  className={`${linkClass("/destinations")} inline-flex items-center gap-1`}
+                >
+                  Study abroad
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${destOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>
+                <div
+                  id="study-menu"
+                  className={`absolute inset-x-5 top-full pt-2 transition-[opacity,transform,visibility] duration-200 sm:inset-x-8 ${
+                    destOpen ? "visible translate-y-0 opacity-100" : "invisible -translate-y-1 opacity-0"
+                  }`}
+                >
+                  <div className="grid grid-cols-[15.5rem_1fr] overflow-hidden rounded-3xl border border-white/10 bg-[#102a42] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)]">
+                    <ul className="grid content-start gap-0.5 border-r border-white/8 bg-white/[0.02] p-3" aria-label="Countries">
+                      {destinations.map((d) => (
+                        <li key={d.id}>
+                          <Link
+                            href={countryHome(d, study)}
+                            onPointerEnter={() => setActive(d.id)}
+                            onFocus={() => setActive(d.id)}
+                            onClick={() => setDestOpen(false)}
+                            aria-current={d.id === current.id ? "true" : undefined}
+                            className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 transition ${d.id === current.id ? "bg-white/[0.08] text-white" : "text-white/75 hover:text-white"}`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={`/flags/${d.flag}.svg`} alt="" className="h-5 w-7 shrink-0 rounded-[3px] object-cover ring-1 ring-white/20" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-bold">{d.name}</span>
+                              <span className="block text-xs text-white/45">{fmt(d.universities)} universities</span>
+                            </span>
+                            <ChevronRight className={`h-4 w-4 shrink-0 transition ${d.id === current.id ? "text-teal-light" : "opacity-0"}`} aria-hidden="true" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="p-6">
+                      <Link href={countryHome(current, study)} onClick={() => setDestOpen(false)} className="group inline-flex items-center gap-2 text-xl font-extrabold text-white">
+                        Study in {current.name}
+                        <ArrowRight className="h-5 w-5 text-teal-light transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                      </Link>
+                      {current.summary && <p className="mt-1 max-w-xl text-sm leading-snug text-white/55">{current.summary}</p>}
+                      <div className="mt-5 grid grid-cols-3 gap-6">
+                        <MenuColumn title={`Top ${current.regionLabel}`}>
+                          {current.locations.map((l) => (
+                            <MenuLink key={l.value} href={listHref(current, { loc: l.value })} onClick={() => setDestOpen(false)}>
+                              {l.label}
+                            </MenuLink>
+                          ))}
+                        </MenuColumn>
+                        <MenuColumn title="Popular courses">
+                          {POPULAR_COURSES.map((p) => (
+                            <MenuLink key={p.label} href={courseHref(current, p)} onClick={() => setDestOpen(false)}>
+                              {p.label}
+                            </MenuLink>
+                          ))}
+                        </MenuColumn>
+                        <MenuColumn title="Top universities">
+                          {current.top.map((u) => (
+                            <MenuLink key={u.id} href={universityHref(u.id)} onClick={() => setDestOpen(false)}>
+                              {u.name}
+                            </MenuLink>
+                          ))}
+                        </MenuColumn>
+                      </div>
+                      <div className="mt-6 flex flex-wrap gap-2 border-t border-white/8 pt-5">
+                        <Link
+                          href={`/destinations/${current.id}/universities`}
+                          onClick={() => setDestOpen(false)}
+                          className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-deep hover:bg-mist"
+                        >
+                          All {fmt(current.universities)} universities
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                        <Link
+                          href={eligibilityHref({ country: current.id })}
+                          onClick={() => setDestOpen(false)}
+                          className="inline-flex items-center gap-2 rounded-full bg-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-light"
+                        >
+                          <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                          Check eligibility
+                        </Link>
+                        {study.courseFinder && (
+                          <Link href="/course-finder" onClick={() => setDestOpen(false)} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/20 hover:bg-white/5">
+                            <Search className="h-4 w-4" aria-hidden="true" />
+                            Course finder
+                          </Link>
+                        )}
+                        {study.destinationPages && (
+                          <Link href="/destinations" onClick={() => setDestOpen(false)} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white/75 hover:text-white">
+                            Compare destinations
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            {nav.map((item) => (
+              <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? "page" : undefined} className={linkClass(item.href)}>
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="hidden items-center gap-2 xl:flex">
+            <Link
+              href="/portal"
+              className="whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold text-white/85 2xl:px-4 ring-1 ring-white/20 transition hover:bg-white/5 hover:text-white hover:ring-white/40"
+            >
+              Student login
+            </Link>
+            <Link
+              href="/book"
+              className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-teal px-4 py-2 text-sm 2xl:px-4.5 font-semibold text-white shadow-[0_8px_24px_-8px_rgba(68,154,168,0.8)] transition hover:bg-teal-light"
+            >
+              Free consultation
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <button
+            type="button"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-white ring-1 ring-white/15 xl:hidden"
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="mobile-menu"
+        inert={!open}
+        style={{ top: menuTop }}
+        className={`fixed inset-x-0 bottom-0 overflow-y-auto overscroll-contain bg-[#0d2236] transition-[opacity,visibility] duration-300 xl:hidden ${
+          open ? "pointer-events-auto visible opacity-100" : "invisible opacity-0"
+        }`}
+      >
+        <nav aria-label="Mobile" className="mx-auto flex max-w-7xl flex-col px-5 pt-5 pb-10 sm:px-8">
+          {destinations.length > 0 && (
+            <div className="border-b border-white/8 pb-5">
+              <p className="py-2 text-xl font-bold text-white">Study abroad</p>
+              <ul className="mt-2 grid gap-2">
+                {destinations.map((d) => (
+                  <li key={d.id}>
+                    <details className="group rounded-2xl bg-white/[0.05] ring-1 ring-white/8">
+                      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-3 text-sm font-semibold text-white/90 [&::-webkit-details-marker]:hidden">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/flags/${d.flag}.svg`} alt="" className="h-5 w-7 shrink-0 rounded-[3px] object-cover" />
+                        <span className="flex-1">{d.name}</span>
+                        <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                      </summary>
+                      <div className="grid gap-1 px-3 pb-3 text-sm">
+                        {[
+                          { href: countryHome(d, study), label: `Study in ${d.name}` },
+                          { href: `/destinations/${d.id}/universities`, label: `All ${fmt(d.universities)} universities` },
+                          { href: eligibilityHref({ country: d.id }), label: "Check eligibility" },
+                          ...d.top.slice(0, 3).map((u) => ({ href: universityHref(u.id), label: u.name })),
+                        ].map((l) => (
+                          <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-lg px-2 py-2 text-white/75 hover:bg-white/5 hover:text-white">
+                            {l.label}
+                          </Link>
+                        ))}
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {nav.map((item, i) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setOpen(false)}
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className="flex items-center justify-between border-b border-white/8 py-4 text-xl font-bold text-white transition-[opacity,transform] duration-500"
+              style={{
+                transitionDelay: open ? `${60 + i * 35}ms` : "0ms",
+                opacity: open ? 1 : 0,
+                transform: open ? "none" : "translateY(8px)",
+              }}
+            >
+              {item.label}
+              <ArrowRight className="h-5 w-5 text-teal-light" aria-hidden="true" />
+            </Link>
+          ))}
+          <div className="mt-8 grid gap-3">
+            <Link href="/book" onClick={() => setOpen(false)} className="rounded-full bg-teal px-5 py-3.5 text-center font-semibold text-white">
+              Book a free consultation
+            </Link>
+            <Link href="/portal" onClick={() => setOpen(false)} className="rounded-full px-5 py-3.5 text-center font-semibold text-white ring-1 ring-white/25">
+              Student login
+            </Link>
