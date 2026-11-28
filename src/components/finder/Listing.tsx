@@ -193,8 +193,8 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
           {info && !f.courseData && (
             <p className="mt-4 flex items-start gap-3 rounded-2xl bg-white p-4 text-sm leading-relaxed text-slate ring-1 ring-deep/8">
               <Info className="mt-0.5 h-4.5 w-4.5 shrink-0 text-teal" aria-hidden="true" />
-              The official open data for {countryShort(info.id)} lists universities and colleges but not their courses yet. Choose a university, then check your eligibility or
-              apply and tell us your course.
+              Course lists for {countryShort(info.id)} aren&apos;t shown here yet. Choose a university, then check your eligibility or apply and tell us your course: your
+              counsellor does the rest.
             </p>
           )}
 
@@ -238,8 +238,8 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
           {pages > 1 && <Pagination page={page} pages={pages} href={(p) => link({ page: p === 1 ? undefined : p })} />}
 
           <p className="mt-8 text-xs leading-relaxed text-slate">
-            Tuition is indicative: the typical first-year fee in the official data, in rupees at this month&apos;s exchange rate. For the USA it is the published out-of-state
-            undergraduate tuition; graduate fees differ. Your counsellor confirms fees and entry requirements with the university.
+            Tuition is a guide: a typical first-year fee, in rupees at this month&apos;s exchange rate. For the USA it is out-of-state undergraduate tuition; graduate fees
+            differ. Your counsellor confirms fees and entry requirements with the university.
           </p>
 
           <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-3xl bg-white p-6 ring-1 ring-deep/8 sm:flex-row sm:items-center sm:p-8">

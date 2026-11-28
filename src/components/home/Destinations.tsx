@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowRight, ArrowUpRight, CalendarDays, GraduationCap, RotateCcw } from "lucide-react";
+import { applyHref } from "@/lib/catalogue-shared";
 import { whatsappHref } from "@/lib/links";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
@@ -196,8 +197,19 @@ export function Destinations({ items, whatsapp }: { items: Destination[]; whatsa
 
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((d, i) => (
-            <Reveal key={d.id} delay={(i % 3) * 0.08} className="h-full">
-              <DestinationCard d={d} whatsapp={whatsapp} />
+            <Reveal key={d.id} delay={(i % 3) * 0.08} className="flex h-full flex-col gap-3">
+              <div className="min-h-0 flex-1">
+                <DestinationCard d={d} whatsapp={whatsapp} />
+              </div>
+              {/* Apply for this country: the apply form creates the student's portal account */}
+              <Link
+                href={applyHref({ country: d.id })}
+                className="group/apply inline-flex w-full items-center justify-center gap-2 rounded-full bg-teal px-5 py-3.5 font-semibold text-white shadow-[0_18px_40px_-20px_rgba(68,154,168,0.9)] transition hover:bg-teal-light"
+              >
+                Apply now
+                <span className="sr-only"> to study in {shortName(d.name)}</span>
+                <ArrowRight className="h-4.5 w-4.5 transition-transform group-hover/apply:translate-x-0.5" aria-hidden="true" />
+              </Link>
             </Reveal>
           ))}
         </div>

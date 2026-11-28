@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ArrowRight, ClipboardCheck } from "lucide-react";
 import { Listing, ListingSkeleton } from "@/components/finder/Listing";
 import { PageHero } from "@/components/pages/PageHero";
-import { catalogueSummary, SOURCES } from "@/lib/catalogue";
+import { catalogueSummary } from "@/lib/catalogue";
 import { getSiteContent } from "@/lib/content";
 import { formatDate } from "@/lib/format";
 
@@ -20,8 +20,7 @@ const fmt = (n: number) => n.toLocaleString("en-IN");
 export default async function CourseFinderPage({ searchParams }: PageProps<"/course-finder">) {
   const c = await getSiteContent();
   if (!c.sections.courseFinder) notFound();
-  const { total, updated, counts } = await catalogueSummary();
-  const sources = SOURCES.filter((s) => !s.ifCoursesIn || (counts[s.ifCoursesIn]?.courses ?? 0) > 0);
+  const { total, updated } = await catalogueSummary();
 
   return (
     <>
@@ -55,23 +54,11 @@ export default async function CourseFinderPage({ searchParams }: PageProps<"/cou
       </section>
       <section className="border-t border-white/8 bg-deeper py-10">
         <div className="mx-auto max-w-7xl px-5 text-sm leading-relaxed text-white/55 sm:px-8">
-          <h2 className="font-bold text-white/80">Where this data comes from</h2>
+          <h2 className="font-bold text-white/80">About these details</h2>
           <p className="mt-2 max-w-3xl">
-            Course and university details come from official open data, refreshed every month{updated ? ` (last update ${formatDate(updated)})` : ""}. Courses, fees and
-            entry requirements change, so your counsellor confirms the details with the university before you apply.
+            University, course and fee details are a guide, updated every month{updated ? ` (last update ${formatDate(updated)})` : ""}. Courses, fees and entry
+            requirements change, so your counsellor confirms the details with the university before you apply.
           </p>
-          <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
-            {sources.map((s) => (
-              <li key={s.name}>
-                {s.country}:{" "}
-                <a href={s.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-white/75 underline-offset-2 hover:underline">
-                  {s.name}
-                </a>
-                , {s.publisher} ({s.licence})
-              </li>
-            ))}
-            <li>Exchange rates: European Central Bank reference rates, via Frankfurter</li>
-          </ul>
         </div>
       </section>
     </>

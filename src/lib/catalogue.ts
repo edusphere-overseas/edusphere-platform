@@ -12,22 +12,6 @@ import { AU_STATES, CATALOGUE_COUNTRIES, FEE_BUCKETS, isCountry, LEVELS, SUBJECT
 
 export * from "./catalogue-shared";
 
-/** Where each country's data comes from, credited on the course finder (licences allow reuse with credit). */
-export const SOURCES: { country: string; name: string; publisher: string; licence: string; url: string; ifCoursesIn?: string }[] = [
-  {
-    country: "United Kingdom",
-    name: "Register of licensed student sponsors",
-    publisher: "UK Home Office",
-    licence: "Open Government Licence v3.0",
-    url: "https://www.gov.uk/government/publications/register-of-licensed-sponsors-students",
-  },
-  { country: "United Kingdom", name: "Discover Uni dataset", publisher: "HESA and the Office for Students", licence: "CC BY 4.0", url: "https://www.hesa.ac.uk/support/tools-and-downloads/unistats", ifCoursesIn: "uk" },
-  { country: "Australia", name: "CRICOS", publisher: "Australian Government Department of Education", licence: "CC BY 4.0", url: "https://data.gov.au/data/dataset/cricos" },
-  { country: "United States", name: "College Scorecard", publisher: "US Department of Education", licence: "Public domain", url: "https://collegescorecard.ed.gov/data/" },
-  { country: "Canada", name: "Designated learning institutions list", publisher: "Immigration, Refugees and Citizenship Canada", licence: "Open Government Licence – Canada", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/prepare/designated-learning-institutions-list.html" },
-  { country: "New Zealand and Europe", name: "Wikidata", publisher: "Wikimedia community", licence: "CC0", url: "https://www.wikidata.org" },
-];
-
 export type University = {
   id: string;
   name: string;

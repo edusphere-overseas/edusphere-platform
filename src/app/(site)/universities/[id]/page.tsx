@@ -107,7 +107,7 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
 
   const about = [
     `${u.name} is ${type ? `a ${type.toLowerCase()}` : `a`} ${kind} in ${[where, countryShort(u.country)].filter(Boolean).join(", ")}.`,
-    u.courses ? `The official data lists ${u.courses.toLocaleString("en-IN")} courses for international students here${levelNames.length ? `: ${levelWords.slice(0, -1).join(", ")}${levelWords.length > 1 ? " and " : ""}${levelWords[levelWords.length - 1]}` : ""}.` : "",
+    u.courses ? `${u.courses.toLocaleString("en-IN")} courses for international students are listed here${levelNames.length ? `: ${levelWords.slice(0, -1).join(", ")}${levelWords.length > 1 ? " and " : ""}${levelWords[levelWords.length - 1]}` : ""}.` : "",
     d.feeInr ? `Typical first-year tuition is about ${lakh(d.feeInr)} (${money(u.feeYear, u.currency)}).` : "",
     "Edusphere's counsellors help you choose the course, prepare your application and visa, and stay with you until you fly, free of charge.",
   ].filter(Boolean);
@@ -224,8 +224,8 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
               <section id="courses" className="scroll-mt-32">
                 <h2 className="text-2xl font-extrabold text-deep">Courses and fees</h2>
                 <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate">
-                  Courses open to international students, from official data. Fees are indicative and shown in rupees at this month&apos;s exchange rate; your counsellor confirms
-                  them with the university.
+                  Courses open to international students. Fees are a guide, shown in rupees at this month&apos;s exchange rate; your counsellor confirms them with the
+                  university.
                 </p>
                 <div className="mt-5">
                   <CourseTable
@@ -332,7 +332,7 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
               </div>
             </div>
             <p className="mt-4 px-2 text-xs leading-relaxed text-slate">
-              Details from official open data. Edusphere is an independent consultancy: this page isn&apos;t run by the university.
+              Details are a guide and can change. Edusphere is an independent consultancy: this page isn&apos;t run by the university.
             </p>
           </aside>
         </div>
