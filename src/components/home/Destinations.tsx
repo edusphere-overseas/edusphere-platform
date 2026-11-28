@@ -14,6 +14,20 @@ const shortName = (n: string) => (n === "United Kingdom" ? "the UK" : n === "Uni
 const canHover = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Apply for this country: the apply form creates the student's portal account */
+function ApplyLink({ d }: { d: Destination }) {
+  return (
+    <Link
+      href={applyHref({ country: d.id })}
+      className="group/apply pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-teal px-4 py-2.5 text-sm font-semibold text-white shadow-[0_14px_30px_-16px_rgba(68,154,168,0.9)] transition hover:bg-teal-light"
+    >
+      Apply now
+      <span className="sr-only"> to study in {shortName(d.name)}</span>
+      <ArrowRight className="h-4 w-4 transition-transform group-hover/apply:translate-x-0.5" aria-hidden="true" />
+    </Link>
+  );
+}
+
 /**
  * Card that turns over to show intakes and next steps.
  * The turn runs in two halves (to edge-on, swap sides, back to flat), so it never
@@ -76,22 +90,25 @@ function DestinationCard({ d, whatsapp }: { d: Destination; whatsapp: string }) 
     >
       <div className="tilt-inner h-full">
         <div ref={inner} className="grid h-full [transform-style:flat]">
-          {/* front */}
-          <button
-            ref={frontBtn}
-            type="button"
-            onClick={() => turn("back")}
+          {/* front: the whole card turns it over (a full-size button behind the content); Apply now sits on top */}
+          <div
             inert={!front}
             aria-hidden={!front || undefined}
-            aria-label={`${d.name}: show intakes and next steps`}
             className={`relative col-start-1 row-start-1 flex h-full w-full flex-col overflow-hidden rounded-3xl border border-white/10 bg-panel/70 p-6 text-left transition-[border-color,box-shadow] duration-300 hover:border-teal-light/40 hover:shadow-[0_30px_60px_-30px_rgba(92,192,207,0.45)] ${front ? "" : "invisible"}`}
           >
+            <button
+              ref={frontBtn}
+              type="button"
+              onClick={() => turn("back")}
+              aria-label={`${d.name}: show intakes and next steps`}
+              className="absolute inset-0 z-[1] rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-light"
+            />
             <span className="pointer-events-none absolute -top-24 -right-24 h-56 w-56 rounded-full bg-teal/10 blur-3xl" aria-hidden="true" />
-            <span className="relative block aspect-[4/3] w-24 overflow-hidden rounded-xl shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] ring-1 ring-white/20">
+            <span className="relative block aspect-[4/3] w-24 overflow-hidden rounded-xl shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] ring-1 ring-white/20" aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/flags/${d.flag}.svg`} alt="" className="flag-wave h-full w-full object-cover" draggable={false} />
             </span>
-            <span className="relative mt-6 block text-2xl font-extrabold tracking-[-0.02em] text-white">{d.name}</span>
+            <span className="relative mt-6 block text-2xl font-extrabold tracking-[-0.02em] text-white" aria-hidden="true">{d.name}</span>
             <span className="relative mt-2 block flex-1 text-[0.95rem] leading-relaxed text-white/65">{d.summary}</span>
             {d.countries && d.countries.length > 0 && (
               <span className="relative mt-4 flex -space-x-1.5" aria-hidden="true">
@@ -101,11 +118,14 @@ function DestinationCard({ d, whatsapp }: { d: Destination; whatsapp: string }) 
                 ))}
               </span>
             )}
-            <span className="relative mt-6 inline-flex items-center gap-2 text-sm font-semibold text-teal-light">
-              <RotateCcw className="h-4 w-4 transition-transform duration-500 group-hover:-rotate-180" aria-hidden="true" />
-              Intakes and next steps
+            <span className="pointer-events-none relative z-[2] mt-6 flex flex-wrap items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-teal-light" aria-hidden="true">
+                <RotateCcw className="h-4 w-4 transition-transform duration-500 group-hover:-rotate-180" />
+                Intakes and next steps
+              </span>
+              <ApplyLink d={d} />
             </span>
-          </button>
+          </div>
 
           {/* back */}
           <div
@@ -143,21 +163,22 @@ function DestinationCard({ d, whatsapp }: { d: Destination; whatsapp: string }) 
               Explore {shortName(d.name)}
               <ArrowRight className="h-4 w-4 transition-transform group-hover/link:translate-x-0.5" aria-hidden="true" />
             </Link>
-            <div className="mt-auto flex items-center justify-between gap-3 pt-6">
+            <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-6">
+              <ApplyLink d={d} />
               <a
                 href={whatsappHref(whatsapp, `Hi Edusphere, I'm interested in studying in ${shortName(d.name)}.`)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full bg-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-light"
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/10"
               >
-                Ask on WhatsApp
+                WhatsApp
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
               <button
                 ref={backBtn}
                 type="button"
                 onClick={() => turn("front")}
-                className="rounded-full p-2.5 text-white/70 ring-1 ring-white/20 transition hover:text-white"
+                className="ml-auto rounded-full p-2.5 text-white/70 ring-1 ring-white/20 transition hover:text-white"
                 aria-label={`Back to ${d.name}`}
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -197,19 +218,8 @@ export function Destinations({ items, whatsapp }: { items: Destination[]; whatsa
 
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((d, i) => (
-            <Reveal key={d.id} delay={(i % 3) * 0.08} className="flex h-full flex-col gap-3">
-              <div className="min-h-0 flex-1">
-                <DestinationCard d={d} whatsapp={whatsapp} />
-              </div>
-              {/* Apply for this country: the apply form creates the student's portal account */}
-              <Link
-                href={applyHref({ country: d.id })}
-                className="group/apply inline-flex w-full items-center justify-center gap-2 rounded-full bg-teal px-5 py-3.5 font-semibold text-white shadow-[0_18px_40px_-20px_rgba(68,154,168,0.9)] transition hover:bg-teal-light"
-              >
-                Apply now
-                <span className="sr-only"> to study in {shortName(d.name)}</span>
-                <ArrowRight className="h-4.5 w-4.5 transition-transform group-hover/apply:translate-x-0.5" aria-hidden="true" />
-              </Link>
+            <Reveal key={d.id} delay={(i % 3) * 0.08} className="h-full">
+              <DestinationCard d={d} whatsapp={whatsapp} />
             </Reveal>
           ))}
         </div>
