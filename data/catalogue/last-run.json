@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T02:55:16.535Z",
+  "generatedAt": "2026-11-28T22:40:49.707Z",
   "sources": {
     "australia": {
       "ok": true,
@@ -45,11 +45,14 @@
     "uk": {
       "ok": true,
       "universities": 368,
-      "courses": 0,
-      "file": "https://assets.publishing.service.gov.uk/media/6b095b11c49f083f621bd81d/SP_-_Student_and_Child_Student_Web_Register_-_2026-11-27.csv",
-      "coursesFrom": "none",
-      "discoverUniError": "403 Forbidden for https://www.hesa.ac.uk/kisdata",
-      "seconds": 20
+      "sponsorFile": "https://assets.publishing.service.gov.uk/media/6b095b11c49f083f621bd81d/SP_-_Student_and_Child_Student_Web_Register_-_2026-11-27.csv",
+      "undergraduate": 23159,
+      "matched": 247,
+      "discoverUniFile": "https://unistatsdatasetdownloadfunction.azurewebsites.net/api/UnistatsDatasetDownload",
+      "masters": 7707,
+      "mastersUniversities": 123,
+      "courses": 30866,
+      "seconds": 6
     },
     "canada": {
       "ok": true,
@@ -82,7 +85,7 @@
     },
     "uk": {
       "universities": 368,
-      "courses": 0
+      "courses": 30866
     },
     "canada": {
       "universities": 1099,
