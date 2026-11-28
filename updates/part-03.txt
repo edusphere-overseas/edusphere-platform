@@ -1,0 +1,244 @@
+          </div>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+function MenuColumn({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs font-bold tracking-[0.16em] text-teal-light/80 uppercase">{title}</p>
+      <ul className="mt-3 grid gap-1">{children}</ul>
+    </div>
+  );
+}
+
+function MenuLink({ href, onClick, children }: { href: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <li>
+      <Link href={href} onClick={onClick} className="block truncate rounded-lg py-1.5 text-sm text-white/75 transition hover:text-white">
+        {children}
+      </Link>
+    </li>
+  );
+}
+#==EDU:FILE src/components/pages/CtaBand.tsx
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons";
+import { Reveal } from "@/components/ui/Reveal";
+import { whatsappHref } from "@/lib/links";
+
+type Props = {
+  whatsapp: string;
+  title?: string;
+  text?: string;
+  message?: string;
+  consultHref?: string;
+};
+
+/** Closing call to action on inner pages. */
+export function CtaBand({
+  whatsapp,
+  title = "Not sure where to start?",
+  text = "Your first consultation is free, in person in Mangaluru or online. Students and parents are both welcome.",
+  message = "Hi Edusphere, I'd like to book a free consultation.",
+  consultHref = "/book",
+}: Props) {
+  return (
+    <section className="py-20 sm:py-24">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <Reveal className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-[linear-gradient(120deg,#16405f_0%,#13304a_55%,#0f2a43_100%)] p-8 sm:p-12">
+          <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-teal/25 blur-3xl" />
+          <div className="relative flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl">
+              <h2 className="text-balance text-3xl font-extrabold tracking-[-0.02em] text-white sm:text-4xl">{title}</h2>
+              <p className="mt-4 text-base leading-relaxed text-white/70 sm:text-lg">{text}</p>
+            </div>
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
+              <Link
+                href={consultHref}
+                className="group inline-flex items-center justify-center gap-2 rounded-full bg-teal px-6 py-3.5 font-semibold text-white transition hover:bg-teal-light"
+              >
+                Book a free consultation
+                <ArrowRight className="h-4.5 w-4.5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+              </Link>
+              <a
+                href={whatsappHref(whatsapp, message)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5"
+              >
+                <WhatsAppIcon className="h-5 w-5 text-[#25D366]" />
+                WhatsApp us
+              </a>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+#==EDU:FILE src/lib/booking.ts
+/**
+ * Online booking of the free consultation, run by Cal.com (account "edusphere-overseas",
+ * event "free-counselling"). Safe to import in the browser.
+ * Change the event with NEXT_PUBLIC_CAL_LINK (e.g. "edusphere-overseas/another-event").
+ */
+export const BOOKING = {
+  calLink: process.env.NEXT_PUBLIC_CAL_LINK || "edusphere-overseas/free-counselling",
+  origin: "https://app.cal.com",
+  embedScript: "https://app.cal.com/embed/embed.js",
+} as const;
+
+/** The booking page on our site, optionally with the student's country chosen */
+export const bookingHref = (country?: string) => `/book${country ? `?country=${encodeURIComponent(country)}` : ""}`;
+
+/** The same booking page on Cal.com (used if the calendar can't load on our page) */
+export const bookingUrl = `https://cal.com/${BOOKING.calLink}`;
+
+/** Our country ids -> the options of the "Which country do you want to study in?" question on Cal.com */
+export const BOOKING_COUNTRIES: Record<string, string> = {
+  uk: "United Kingdom",
+  europe: "Europe",
+  australia: "Australia",
+  "new-zealand": "New Zealand",
+  usa: "United States",
+  canada: "Canada",
+};
+#==EDU:FILE src/lib/staff/context.ts
+import "server-only";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { createClient } from "@/lib/supabase/server";
+import type { Tables } from "@/lib/supabase/database.types";
+
+export type Person = Pick<Tables<"profiles">, "id" | "full_name" | "email" | "phone" | "role">;
+
+export const STAFF_ROLES = ["admin", "counsellor"] as const;
+export const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin",
+  counsellor: "Counsellor",
+  editor: "Content editor",
+  student: "Student",
+  parent: "Parent",
+};
+
+export const displayName = (p?: Pick<Person, "full_name" | "email"> | null) => (p ? p.full_name || p.email : "");
+
+const loadStaff = cache(async () => {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return null;
+  const { data: profile } = await supabase.from("profiles").select("id, full_name, email, phone, role").eq("id", userId).single();
+  if (!profile) return null;
+  const role = profile.role ?? "";
+  return {
+    supabase,
+    userId,
+    profile,
+    role,
+    allowed: role === "admin" || role === "counsellor",
+    isAdmin: role === "admin",
+    firstName: (profile.full_name || profile.email).split(/[\s@]/)[0],
+  };
+});
+
+/**
+ * The signed-in staff member (looked up once per request). Admins see every student;
+ * counsellors see the students assigned to them. The database access rules enforce this
+ * on every query, so these pages only decide what to show.
+ */
+export async function getStaff(path = "/staff") {
+  const staff = await loadStaff();
+  if (!staff) redirect(`/sign-in?next=${encodeURIComponent(path)}`);
+  return staff;
+}
+
+export type Staff = Awaited<ReturnType<typeof getStaff>>;
+
+/** Staff members (for "assigned to" lists and names). Staff may see each other's profiles. */
+export async function loadTeam(s: Staff) {
+  const { data } = await s.supabase
+    .from("profiles")
+    .select("id, full_name, email, phone, role")
+    .in("role", ["admin", "counsellor", "editor"])
+    .order("full_name");
+  return (data ?? []) as Person[];
+}
+
+/** Profiles by id, for showing names next to records. */
+export async function loadPeople(s: Staff, ids: (string | null | undefined)[]) {
+  const unique = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!unique.length) return new Map<string, Person>();
+  const { data } = await s.supabase.from("profiles").select("id, full_name, email, phone, role").in("id", unique);
+  return new Map((data ?? []).map((p) => [p.id, p as Person]));
+}
+
+export function ageFrom(dob: string | null | undefined) {
+  if (!dob) return null;
+  const d = new Date(dob + "T00:00:00Z");
+  const now = new Date();
+  let age = now.getUTCFullYear() - d.getUTCFullYear();
+  const m = now.getUTCMonth() - d.getUTCMonth();
+  if (m < 0 || (m === 0 && now.getUTCDate() < d.getUTCDate())) age--;
+  return age;
+}
+
+/** Offices a student or enquiry can belong to. Add London here when it opens. */
+export const OFFICES = [{ key: "mangalore", label: "Mangaluru" }] as const;
+export const officeLabel = (key: string | null | undefined) => OFFICES.find((o) => o.key === key)?.label ?? key ?? "";
+
+export const LEAD_STATUSES = [
+  { key: "new", label: "New" },
+  { key: "contacted", label: "Contacted" },
+  { key: "converted", label: "Became a student" },
+  { key: "closed", label: "Closed" },
+] as const;
+
+export const LEAD_SOURCES: Record<string, string> = {
+  website_enquiry: "Website enquiry",
+  portal_signup: "Portal sign-up",
+  booking: "Consultation booking",
+  programme: "Programme enquiry",
+  course_finder: "Website application",
+  eligibility_check: "Eligibility check",
+};
+
+export const APPLICATION_STATUSES = [
+  { key: "active", label: "Active" },
+  { key: "withdrawn", label: "Withdrawn" },
+  { key: "unsuccessful", label: "Unsuccessful" },
+] as const;
+
+export const PAYMENT_STATUSES = [
+  { key: "not_required", label: "No payment" },
+  { key: "awaiting", label: "Awaiting payment" },
+  { key: "confirmed", label: "Payment confirmed" },
+] as const;
+
+/** Activity log entries in plain words. */
+export const ACTION_LABEL: Record<string, string> = {
+  onboarded: "Joined the portal",
+  link_requested: "Parent link requested",
+  link_approved: "Parent link approved",
+  link_declined: "Parent link declined",
+  link_removed: "Parent link removed",
+  document_uploaded: "Uploaded a document",
+  document_approved: "Approved a document",
+  document_reupload: "Asked for a re-upload",
+  document_replaced: "Replaced a document",
+  document_deleted: "Deleted a document",
+  document_viewed: "Viewed a document",
+  document_downloaded: "Downloaded a document",
+  application_added: "Added an application",
+  application_stage: "Changed an application",
+  application_deleted: "Removed an application",
+  service_requested: "Requested a service",
+  service_status: "Updated a service request",
+  student_assigned: "Changed counsellor or office",
+  role_changed: "Changed a role",
+};
+#==EDU:END -
