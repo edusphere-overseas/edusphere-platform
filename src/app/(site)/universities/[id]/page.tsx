@@ -98,7 +98,7 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
   const highlights = [
     { icon: MapPin, label: "Location", value: [where, info.short].filter(Boolean).join(", ") },
     type && { icon: Landmark, label: "Type", value: type },
-    { icon: Wallet, label: "Typical tuition", value: d.feeInr ? `≈ ${lakh(d.feeInr)} a year` : "Ask your counsellor", note: d.feeInr ? money(u.feeYear, u.currency) + (u.country === "usa" ? " (out-of-state, undergraduate)" : " (first year)") : "" },
+    { icon: Wallet, label: "Typical tuition", value: d.feeInr ? `≈ ${lakh(d.feeInr)} a year` : "Ask your counsellor", note: d.feeInr ? money(u.feeYear, u.currency) + (u.country === "usa" ? " (out-of-state, undergraduate)" : u.country === "uk" ? " (international, master's)" : " (first year)") : "" },
     u.courses > 0 && { icon: GraduationCap, label: "Courses listed", value: u.courses.toLocaleString("en-IN"), note: levelNames.join(", ") },
     u.students > 0 && { icon: Users, label: u.country === "usa" ? "Undergraduates" : "Students", value: u.students.toLocaleString("en-IN") },
     intakes.length > 0 && { icon: CalendarDays, label: "Main intakes", value: intakes.join(" and ") },
@@ -108,7 +108,11 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
   const about = [
     `${u.name} is ${type ? `a ${type.toLowerCase()}` : `a`} ${kind} in ${[where, countryShort(u.country)].filter(Boolean).join(", ")}.`,
     u.courses ? `${u.courses.toLocaleString("en-IN")} courses for international students are listed here${levelNames.length ? `: ${levelWords.slice(0, -1).join(", ")}${levelWords.length > 1 ? " and " : ""}${levelWords[levelWords.length - 1]}` : ""}.` : "",
-    d.feeInr ? `Typical first-year tuition is about ${lakh(d.feeInr)} (${money(u.feeYear, u.currency)}).` : "",
+    d.feeInr
+      ? u.country === "uk"
+        ? `Typical tuition for an international master's student is about ${lakh(d.feeInr)} a year (${money(u.feeYear, u.currency)}).`
+        : `Typical first-year tuition is about ${lakh(d.feeInr)} (${money(u.feeYear, u.currency)}).`
+      : "",
     "Edusphere's counsellors help you choose the course, prepare your application and visa, and stay with you until you fly, free of charge.",
   ].filter(Boolean);
 

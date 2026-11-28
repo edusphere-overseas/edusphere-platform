@@ -4,8 +4,9 @@
  * Run by .github/workflows/catalogue.yml (monthly, or when data/catalogue/REFRESH is committed).
  *
  * Sources (all free to reuse, credited on the course finder page):
- *  - UK: Discover Uni dataset (HESA / OfS), CC BY 4.0: universities and undergraduate courses;
- *    if it can't be downloaded, the Home Office register of student sponsors (OGL): institutions only
+ *  - UK: Home Office register of licensed student sponsors (OGL): universities and colleges;
+ *    Discover Uni dataset (HESA / OfS), CC BY 4.0: undergraduate courses and websites;
+ *    master's courses from the universities' own websites (uk-masters.mjs, kept in uk-masters.json)
  *  - Australia: CRICOS (Department of Education), CC BY: providers and courses for student-visa holders
  *  - USA: College Scorecard (US Department of Education), public domain: colleges and fields of study
  *  - Canada: IRCC list of designated learning institutions (OGL – Canada): institutions only
@@ -557,14 +558,55 @@ async function usaBulk() {
 // ---------------------------------------------------------------------------
 
 async function uk() {
+  // Universities: the Home Office register of licensed student sponsors (who can teach international students)
+  const sponsors = await ukSponsors();
+  const info = { universities: sponsors.length, sponsorFile: sponsors.file };
+  // Undergraduate courses and websites: the Discover Uni dataset
+  let ug = null;
   try {
-    return await discoverUni();
+    ug = await discoverUni(sponsors);
+    Object.assign(info, { undergraduate: ug.courses.length, matched: ug.matched, discoverUniFile: ug.file });
   } catch (error) {
-    log("Discover Uni unavailable, using the register of student sponsors:", error.message);
-    const info = await ukSponsors();
-    return { ...info, coursesFrom: "none", discoverUniError: String(error.message).slice(0, 300) };
+    log("Discover Uni unavailable, keeping last month's undergraduate courses:", error.message);
+    info.discoverUniError = String(error.message).slice(0, 300);
   }
+  // Master's courses: collected from the universities' own websites by uk-masters.mjs
+  const pg = ukMasters(sponsors);
+  info.masters = pg.courses.length;
+  info.mastersUniversities = pg.universities;
+
+  const pgKeys = new Set(pg.courses.map((c) => `${c[0]}|${c[1]}`));
+  let ugList = ug?.courses;
+  if (!ugList) {
+    // keep last month's undergraduate courses (everything that didn't come from the master's collector)
+    const old = new Set(Object.entries(previous("uk-masters.json")?.universities ?? {}).flatMap(([id, x]) => (x.courses ?? []).map((c) => `${id}|${c[0]}`)));
+    ugList = (previous("courses-uk.json")?.items ?? []).filter((c) => !old.has(`${c[0]}|${c[1]}`) && !pgKeys.has(`${c[0]}|${c[1]}`));
+  }
+  const list = [...ugList, ...pg.courses.filter((c) => !ugList.some((u) => u[0] === c[0] && u[1] === c[1]))];
+  const count = new Map();
+  list.forEach((c) => count.set(c[0], (count.get(c[0]) || 0) + 1));
+  for (const u of sponsors.items) u.courses = count.get(u.i) || 0;
+  universities.uk = sponsors.items.map(({ courses: n, ...u }) => ({ ...u, k: u.k + Math.min(n, 499) }));
+  courses.uk = list;
+  return { ...info, courses: list.length };
 }
+
+// Sponsors that teach postgraduates only (not in Discover Uni) or are listed under another name
+const UK_WEBSITES = {
+  "uk-s-cranfielduniversity": "https://www.cranfield.ac.uk",
+  "uk-s-londonbusinessschool": "https://www.london.edu",
+  "uk-s-londonschoolofhygienetropicalmedicine": "https://www.lshtm.ac.uk",
+  "uk-s-royalcollegeofart": "https://www.rca.ac.uk",
+  "uk-s-theinstituteofcancerresearch": "https://www.icr.ac.uk",
+  "uk-s-liverpoolschooloftropicalmedicine": "https://www.lstmed.ac.uk",
+  "uk-s-nationalfilmandtelevisionschool": "https://nfts.co.uk",
+  "uk-s-hartpuryuniversity": "https://www.hartpury.ac.uk",
+  "uk-s-regentsuniversitylondonlimited": "https://www.regents.ac.uk",
+  "uk-s-sruc": "https://www.sruc.ac.uk",
+  "uk-s-newmodelinstitutefortechnologyand": "https://nmite.ac.uk",
+  "uk-s-londonandsoutheastuniversitygroup": "https://www.gre.ac.uk",
+};
+const UK_NAMES = { "uk-s-londonandsoutheastuniversitygroup": "University of Greenwich (London and South East University Group)" };
 
 /** UK universities and colleges licensed to teach international students (GOV.UK, Open Government Licence). */
 async function ukSponsors() {
@@ -590,19 +632,51 @@ async function ukSponsors() {
     const city = clean(r.city);
     const sponsorType = r.type.toLowerCase();
     const ty = sponsorType === "publicly funded college" ? "public" : sponsorType === "higher education institution (hei)" ? undefined : "private";
-    byId.set(id, { i: id, n: name, c: "uk", r: "", t: /^various$/i.test(city) ? "" : titleCase(city), w: "", k: k * 1000 + (/universit/i.test(name) ? 500 : 0), ty });
+    const n = UK_NAMES[id] ?? name;
+    byId.set(id, { i: id, n, c: "uk", r: "", t: /^various$/i.test(city) ? "" : titleCase(city), w: UK_WEBSITES[id] ?? "", k: k * 1000 + (/universit/i.test(n) ? 500 : 0), cur: "GBP", ty });
   }
   if (byId.size < 100) throw new Error(`Student sponsor register: only ${byId.size} sponsors`);
-  universities.uk = [...byId.values()];
-  courses.uk = [];
-  return { universities: byId.size, courses: 0, file: att.url };
+  const items = [...byId.values()];
+  return { items, length: items.length, file: att.url };
 }
 
-async function discoverUni() {
-  const page = await getText("https://www.hesa.ac.uk/kisdata", { headers: { accept: "text/html" } });
-  const zips = [...page.matchAll(/href="([^"]+\.zip)"/gi)].map((m) => new URL(m[1], "https://www.hesa.ac.uk/").toString());
-  if (!zips.length) throw new Error("Discover Uni: no zip link on hesa.ac.uk/kisdata");
-  const files = unzip(await download(zips[0], "discover-uni.zip"), path.join(TMP, "discover-uni"));
+/** Name keys for matching a sponsor to a Discover Uni provider ("The University of Kent" = "University of Kent (Part of …)") */
+function nameKeys(name) {
+  const base = String(name || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/\bst\.?(?=\s)/g, "saint")
+    .replace(/\b(the|limited|ltd|plc|higher education corporation)\b/g, " ");
+  const variants = [
+    base,
+    base.replace(/\([^)]*\)/g, " "), // "(Part of …)"
+    base.split("/")[0], // "University of South Wales/Prifysgol De Cymru"
+    base.split(",")[0], // "University of the West of England, Bristol"
+    base.replace(/,?\s*university of london/g, " "),
+    base.replace(/\bt\/a\b.*$/, " "),
+    base.replace(/^.*\bt\/a\b/, " "), // "… T/A University Centre at …"
+    base.replace(/^.*\btrading as\b/, " "),
+  ];
+  return [...new Set(variants.map((v) => v.replace(/[^a-z0-9]/g, "")).filter((v) => v.length > 5))];
+}
+
+const DISCOVER_UNI = "https://unistatsdatasetdownloadfunction.azurewebsites.net/api/UnistatsDatasetDownload";
+
+async function discoverUni(sponsors) {
+  let zip;
+  let from = DISCOVER_UNI;
+  try {
+    zip = await download(DISCOVER_UNI, "discover-uni.zip");
+  } catch (error) {
+    // the download link is published on this HESA page
+    log("Discover Uni direct link failed:", error.message);
+    const page = await getText("https://www.hesa.ac.uk/support/tools-and-downloads/unistats", { headers: { accept: "text/html" } });
+    const link = [...page.matchAll(/href="([^"]+)"/gi)].map((m) => m[1]).find((h) => /UnistatsDatasetDownload|discover-?uni[^"]*\.zip/i.test(h));
+    if (!link) throw new Error("Discover Uni: no download link");
+    from = new URL(link, "https://www.hesa.ac.uk/").toString();
+    zip = await download(from, "discover-uni.zip");
+  }
+  const files = unzip(zip, path.join(TMP, "discover-uni"));
   const find = (name) => files.find((f) => path.basename(f).toUpperCase() === name);
   const instCsv = find("INSTITUTION.CSV");
   const courseCsv = find("KISCOURSE.CSV");
@@ -611,10 +685,27 @@ async function discoverUni() {
 
   const inst = await readTable(
     instCsv,
-    { ukprn: ["PUBUKPRN", "UKPRN"], legal: ["LEGAL_NAME"], trading: ["FIRST_TRADING_NAME"], url: ["PROVURL"], country: ["COUNTRY"] },
-    ["ukprn"],
+    { ukprn: ["UKPRN"], pub: ["PUBUKPRN"], legal: ["LEGAL_NAME"], trading: ["FIRST_TRADING_NAME"], other: ["OTHER_NAMES"], url: ["PROVURL"], country: ["COUNTRY"] },
+    ["ukprn", "legal"],
     "Discover Uni institutions",
   );
+  const nations = { XF: "England", XG: "Northern Ireland", XH: "Scotland", XI: "Wales" };
+  // Match each sponsor to a provider by name
+  const byKey = new Map();
+  for (const i of inst.rows) {
+    for (const n of [i.legal, i.trading, ...String(i.other || "").split(/###|;/)]) for (const k of nameKeys(n)) if (!byKey.has(k)) byKey.set(k, i);
+  }
+  const sponsorOf = new Map(); // PUBUKPRN (the provider itself; UKPRN can be the university that validates its courses) -> sponsor
+  let matched = 0;
+  for (const s of sponsors.items) {
+    const i = nameKeys(s.n).map((k) => byKey.get(k)).find(Boolean);
+    if (!i) continue;
+    matched++;
+    s.w ||= website(i.url);
+    s.r = nations[i.country] || "";
+    if (!sponsorOf.has(i.pub || i.ukprn)) sponsorOf.set(i.pub || i.ukprn, s);
+  }
+
   const aims = new Map();
   if (aimCsv) {
     const a = await readTable(aimCsv, { code: ["KISAIMCODE", "KISAIM"], label: ["KISAIMLABEL"] }, ["code", "label"], "Discover Uni aims");
@@ -623,47 +714,45 @@ async function discoverUni() {
   const crs = await readTable(
     courseCsv,
     {
-      ukprn: ["PUBUKPRN"], id: ["KISCOURSEID"], mode: ["KISMODE"], title: ["TITLE"], aim: ["KISAIMCODE", "KISAIM"], label: ["KISAIMLABEL"],
+      ukprn: ["UKPRN"], pub: ["PUBUKPRN"], mode: ["KISMODE"], title: ["TITLE"], aim: ["KISAIMCODE", "KISAIM"],
       stages: ["NUMSTAGE"], url: ["CRSEURL"], distance: ["DISTANCE"], honours: ["HONOURS"],
     },
     ["ukprn", "title"],
     "Discover Uni courses",
   );
-  const nations = { XF: "England", XG: "Northern Ireland", XH: "Scotland", XI: "Wales", E: "England", N: "Northern Ireland", S: "Scotland", W: "Wales" };
-  const levelOf = (label) => {
-    const l = String(label || "").trim();
-    if (/^M/i.test(l)) return "master"; // integrated master's, e.g. MEng, MSci
-    if (/^(Fd|HND|HNC|DipHE|CertHE|Dip|Cert)/i.test(l)) return "diploma";
-    return "bachelor";
-  };
+  // Every Discover Uni course is undergraduate; integrated master's (MEng, MSci…) start after school, so they count as bachelor's
+  const levelOf = (label) => (/^(Fd|FD|HND|HNC|DipHE|CertHE|Diploma|Cert)/.test(String(label || "").trim()) ? "diploma" : "bachelor");
   const list = [];
-  const count = new Map();
   const seen = new Set();
   for (const c of crs.rows) {
-    if (c.mode && !["1", "3"].includes(c.mode)) continue; // full-time (or full and part time)
-    if (c.distance === "1") continue; // distance learning only
-    const id = `uk-${c.ukprn}`;
-    const label = c.label || aims.get(c.aim) || "";
+    if (c.mode && !["1", "01", "3", "03"].includes(c.mode)) continue; // full-time only (part-time doesn't suit a student visa)
+    if (c.distance && !["0", "00"].includes(c.distance)) continue; // no distance learning
+    const s = sponsorOf.get(c.pub || c.ukprn); // taught by a licensed sponsor
+    if (!s) continue;
+    const label = aims.get(c.aim) || "";
     const title = clean(`${clean(c.title)}${label ? ` ${label}${c.honours === "1" && !/hons/i.test(label) ? " (Hons)" : ""}` : ""}`);
-    const key = `${id}|${title}`;
+    const key = `${s.i}|${title}`;
     if (!clean(c.title) || seen.has(key)) continue;
     seen.add(key);
     const years = num(c.stages);
-    list.push([id, title, levelOf(label), subjectFromTitle(c.title), years ? Math.round(years * 12) : 0, 0, website(c.url)]);
-    count.set(id, (count.get(id) || 0) + 1);
+    list.push([s.i, title, levelOf(label), subjectFromTitle(c.title), years ? Math.round(years * 12) : 0, 0, website(c.url)]);
   }
-  const uni = [];
-  for (const i of inst.rows) {
-    const id = `uk-${i.ukprn}`;
-    if (!count.get(id)) continue;
-    uni.push({ i: id, n: clean(i.trading || i.legal), c: "uk", r: nations[i.country] || "", t: "", w: website(i.url), k: count.get(id), cur: "GBP" });
+  if (list.length < 5000) throw new Error(`Discover Uni: only ${list.length} courses`);
+  return { courses: list, matched, file: from };
+}
+
+/** Master's courses from uk-masters.json (see uk-masters.mjs): [uniId, title, level, subject, months, fee, url] */
+function ukMasters(sponsors) {
+  const data = previous("uk-masters.json")?.universities ?? {};
+  const ids = new Set(sponsors.items.map((s) => s.i));
+  const out = [];
+  let n = 0;
+  for (const [id, x] of Object.entries(data)) {
+    if (!ids.has(id) || !x.courses?.length) continue;
+    n++;
+    for (const [title, level, months, fee, url] of x.courses) out.push([id, title, level, subjectFromTitle(title), months || 0, fee || 0, url || ""]);
   }
-  // A provider can appear more than once; keep the first
-  const byId = new Map();
-  uni.forEach((u) => byId.has(u.i) || byId.set(u.i, u));
-  universities.uk = [...byId.values()];
-  courses.uk = list.filter((c) => byId.has(c[0]));
-  return { universities: universities.uk.length, courses: courses.uk.length, file: zips[0], header: crs.header.slice(0, 40) };
+  return { courses: out, universities: n };
 }
 
 // ---------------------------------------------------------------------------

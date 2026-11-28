@@ -40,7 +40,7 @@ export type Course = {
   level: string;
   subject: string;
   months: number;
-  /** total course fee in the local currency (Australia) */
+  /** fee in the local currency: the whole course (Australia) or a year, international (UK) */
   fee: number;
   url: string;
 };
@@ -96,8 +96,8 @@ export function locationLabel(country: string, value: string) {
   return value;
 }
 
-/** First-year fee of a course: the whole fee for courses shorter than a year */
-const firstYear = (c: Course) => (!c.fee ? 0 : c.months >= 12 ? (c.fee * 12) / c.months : c.fee);
+/** First-year fee of a course: the whole fee for courses shorter than a year (UK fees are already a year's fee) */
+const firstYear = (c: Course) => (!c.fee ? 0 : c.university.country === "uk" || c.months < 12 ? c.fee : (c.fee * 12) / c.months);
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
@@ -457,10 +457,12 @@ export const money = (n: number, currency: string) =>
 /** "AUD 45,000 total" / "USD 38,000 a year" */
 export function feeText(c: Course) {
   if (c.fee && c.university.country === "australia") return `${money(c.fee, "AUD")} total`;
+  if (c.fee && c.university.country === "uk") return `${money(c.fee, "GBP")} a year (international)`;
   return "";
 }
 export function universityFee(u: University) {
   if (u.feeYear && u.country === "usa") return `${money(u.feeYear, "USD")} a year (out-of-state tuition)`;
+  if (u.feeYear && u.country === "uk") return `${money(u.feeYear, "GBP")} a year (typical international master's fee)`;
   return "";
 }
 

@@ -239,7 +239,7 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
 
           <p className="mt-8 text-xs leading-relaxed text-slate">
             Tuition is a guide: a typical first-year fee, in rupees at this month&apos;s exchange rate. For the USA it is out-of-state undergraduate tuition; graduate fees
-            differ. Your counsellor confirms fees and entry requirements with the university.
+            differ. For the UK it is the international fee for master&apos;s courses. Your counsellor confirms fees and entry requirements with the university.
           </p>
 
           <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-3xl bg-white p-6 ring-1 ring-deep/8 sm:flex-row sm:items-center sm:p-8">
