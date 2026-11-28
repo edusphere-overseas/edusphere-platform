@@ -296,6 +296,7 @@ const AWARD_RE =
 const AWARD_SLUG = { msc: "MSc", ma: "MA", mba: "MBA", llm: "LLM", mres: "MRes", mph: "MPH", march: "MArch", mfa: "MFA", med: "MEd", mpa: "MPA", mdes: "MDes", mmus: "MMus", mlitt: "MLitt", mst: "MSt", mfin: "MFin", mpp: "MPP", mth: "MTh", pgcert: "PGCert", pgdip: "PGDip", pgce: "PGCE" };
 const NOT_TAUGHT = /\b(PhD|DPhil|Doctor(ate)?|DBA|EdD|DClinPsy|MD\b|research degrees?|BSc|BA \(Hons\)|BEng|LLB|undergraduate|foundation year|apprenticeship|integrated master)/i;
 const ONLINE = /\b(online|distance learning|distance-learning|by distance|blended online)\b/i;
+export const PART_TIME = /^(?!.*full[- ]time).*(\bpart[- ]time\b|\(DL\)|\bdistance\b)/i;
 
 const stripTags = (html) =>
   decode(
@@ -357,6 +358,7 @@ export function cleanTitle(raw) {
     .replace(/,\s*(?=(MSc|MA|MBA|LLM|MRes|MPH|MArch|MFA|MEd|MDes|MMus|MLitt|PGCert|PgCert|PGDip|PgDip|PGCE)$)/, " ") // "Data Science, MSc"
     .replace(/\b(\w+) \1\b/g, "$1") // "PGCE PGCE Physics"
     .replace(/\s+(course|degree|programme)$/i, "")
+    .replace(/\s*\/\s*overview$/i, "")
     .replace(/^\W+|[\s,:;–-]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -411,6 +413,7 @@ export function readCourse(html, url) {
   if (NOT_TAUGHT.test(title) && !/\b(MSc|MA|MRes|LLM|MBA)\b/.test(title)) return null;
   if (/\bMPhil\b/.test(title) && !/\b(MSc|MA|MRes|LLM|MBA|MSt)\b/.test(title)) return null; // research degree
   if (ONLINE.test(title) || ONLINE.test(new URL(url).pathname.replace(/[-_/]/g, " "))) return null;
+  if (PART_TIME.test(title)) return null; // part-time or distance-learning only: no student visa
   const subject = title.replace(new RegExp(AWARD_RE.source, "g"), " ").replace(/[()/,&+]|\band\b|\bwith\b/gi, " ").trim();
   if (!/[a-z]{3}/i.test(subject) || /^(courses?|degrees?|programmes?|study|postgraduate|taught|masters?|search|our|all|find|explore|apply)\b/i.test(subject)) return null;
   if (/\b(scholarships?|funding|fees|open days?|webinars?|events?|alumni|news|applicants|offer holders?|how to apply|meet|stories|profiles?|ambassadors?|testimonials?|credits?|modules?|course maps?|charitable|trust|dubai|singapore|malaysia|online|handbooks?|specifications?|application|regulations)\b/i.test(subject)) return null;

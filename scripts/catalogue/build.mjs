@@ -750,7 +750,11 @@ function ukMasters(sponsors) {
   for (const [id, x] of Object.entries(data)) {
     if (!ids.has(id) || !x.courses?.length) continue;
     n++;
-    for (const [title, level, months, fee, url] of x.courses) out.push([id, title, level, subjectFromTitle(title), months || 0, fee || 0, url || ""]);
+    for (const [raw, level, months, fee, url] of x.courses) {
+      const title = raw.replace(/\s*\/\s*overview$/i, "");
+      if (/^(?!.*full[- ]time).*(\bpart[- ]time\b|\(DL\)|\bdistance\b)/i.test(title)) continue; // part-time or distance only: no student visa
+      out.push([id, title, level, subjectFromTitle(title), months || 0, fee || 0, url || ""]);
+    }
   }
   return { courses: out, universities: n };
 }
