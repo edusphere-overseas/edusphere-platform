@@ -1,6 +1,7 @@
 # Builds the course finder catalogue (universities and courses) from official open data
 # and commits it to data/catalogue/. Runs monthly, when data/catalogue/REFRESH is committed,
 # or from the Actions tab ("Run workflow"). See scripts/catalogue/build.mjs for the sources.
+# UK master's courses are collected from the universities' own websites (scripts/catalogue/uk-masters.mjs).
 name: Build course catalogue
 
 on:
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Only these sources (comma separated: uk,australia,usa,canada,new-zealand,europe). Empty = all."
+        description: "Only these sources (comma separated: uk,uk-masters,australia,usa,canada,new-zealand,europe). Empty = all."
         required: false
         default: ""
 
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 160
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +44,17 @@ jobs:
           # "only: usa,uk" on the first line of data/catalogue/REFRESH rebuilds just those sources
           ONLY="$ONLY_INPUT"
           if [ -z "$ONLY" ] && [ -f data/catalogue/REFRESH ]; then ONLY="$(sed -n 's/^only: *//p' data/catalogue/REFRESH | head -n 1)"; fi
-          node scripts/catalogue/build.mjs "$ONLY"
+          echo "ONLY=$ONLY" >> "$GITHUB_ENV"
+          if [ "$ONLY" != "uk-masters" ]; then node scripts/catalogue/build.mjs "$ONLY"; fi
+
+      - name: Collect UK master's courses from university websites
+        if: env.ONLY == '' || contains(format(',{0},', env.ONLY), ',uk,') || contains(format(',{0},', env.ONLY), ',uk-masters,')
+        env:
+          MINUTES: "110"
+        run: |
+          node scripts/catalogue/uk-masters.mjs || echo "UK master's collection failed; keeping last month's list"
+          # merge the master's courses into the UK course list
+          node scripts/catalogue/build.mjs uk
 
       - name: Commit the new catalogue
         run: |
