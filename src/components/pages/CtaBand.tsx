@@ -18,7 +18,7 @@ export function CtaBand({
   title = "Not sure where to start?",
   text = "Your first consultation is free, in person in Mangaluru or online. Students and parents are both welcome.",
   message = "Hi Edusphere, I'd like to book a free consultation.",
-  consultHref = "/contact#enquiry",
+  consultHref = "/book",
 }: Props) {
   return (
     <section className="py-20 sm:py-24">

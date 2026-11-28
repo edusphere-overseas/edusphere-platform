@@ -100,7 +100,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
     else closeTimer.current = setTimeout(() => setDestOpen(false), 140);
   };
   const linkClass = (href: string) =>
-    `relative whitespace-nowrap rounded-full px-3 py-2 text-[0.84rem] font-medium transition-colors hover:bg-white/5 hover:text-white ${
+    `relative whitespace-nowrap rounded-full px-[0.4rem] py-2 text-[0.84rem] 2xl:px-3 font-medium transition-colors hover:bg-white/5 hover:text-white ${
       isActive(href) ? "text-white" : "text-white/75"
     }`;
 
@@ -113,7 +113,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
             solid ? "border-white/10 bg-[#0d2236f2] shadow-[0_10px_30px_-18px_rgba(0,0,0,0.7)] backdrop-blur-xl" : "border-transparent bg-transparent"
           }`}
         />
-        <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
+        <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-5 sm:px-8 2xl:gap-6">
           <Link href="/" aria-label="Edusphere Overseas home" className="rounded-lg" onClick={() => setOpen(false)}>
             <Logo introTarget />
           </Link>
@@ -233,13 +233,13 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
           <div className="hidden items-center gap-2 xl:flex">
             <Link
               href="/portal"
-              className="whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold text-white/85 ring-1 ring-white/20 transition hover:bg-white/5 hover:text-white hover:ring-white/40"
+              className="whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-semibold text-white/85 2xl:px-4 ring-1 ring-white/20 transition hover:bg-white/5 hover:text-white hover:ring-white/40"
             >
               Student login
             </Link>
             <Link
-              href="/contact#enquiry"
-              className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-teal px-4.5 py-2 text-sm font-semibold text-white shadow-[0_8px_24px_-8px_rgba(68,154,168,0.8)] transition hover:bg-teal-light"
+              href="/book"
+              className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-teal px-4 py-2 text-sm 2xl:px-4.5 font-semibold text-white shadow-[0_8px_24px_-8px_rgba(68,154,168,0.8)] transition hover:bg-teal-light"
             >
               Free consultation
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -317,7 +317,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
             </Link>
           ))}
           <div className="mt-8 grid gap-3">
-            <Link href="/contact#enquiry" onClick={() => setOpen(false)} className="rounded-full bg-teal px-5 py-3.5 text-center font-semibold text-white">
+            <Link href="/book" onClick={() => setOpen(false)} className="rounded-full bg-teal px-5 py-3.5 text-center font-semibold text-white">
               Book a free consultation
             </Link>
             <Link href="/portal" onClick={() => setOpen(false)} className="rounded-full px-5 py-3.5 text-center font-semibold text-white ring-1 ring-white/25">

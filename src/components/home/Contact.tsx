@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Clock, Mail, MapPin, Navigation, Phone } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Mail, MapPin, Navigation, Phone } from "lucide-react";
 import { appleDirections, googleDirections, googleMapEmbed } from "@/config/site";
 import { WhatsAppIcon } from "@/components/icons";
 import { Reveal } from "@/components/ui/Reveal";
@@ -121,16 +121,24 @@ export function Contact({
           />
 
           <Reveal delay={0.1} className="mt-10 grid gap-3 sm:max-w-md">
+            <Link href="/book" className="group flex items-center gap-4 rounded-2xl bg-teal px-5 py-4 text-white transition hover:bg-teal-light">
+              <CalendarDays className="h-6 w-6" aria-hidden="true" />
+              <span className="flex-1">
+                <span className="block font-bold">Book a time online</span>
+                <span className="block text-sm text-white/80">Video call, phone call or at our office</span>
+              </span>
+              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </Link>
             <a
               href={whatsappHref(whatsapp, "Hi Edusphere, I'd like to book a free consultation.")}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center gap-4 rounded-2xl bg-teal px-5 py-4 text-white transition hover:bg-teal-light"
+              className="group flex items-center gap-4 rounded-2xl border border-white/12 px-5 py-4 text-white transition hover:border-white/30 hover:bg-white/[0.03]"
             >
-              <WhatsAppIcon className="h-6 w-6" />
+              <WhatsAppIcon className="h-6 w-6 text-[#25D366]" />
               <span className="flex-1">
                 <span className="block font-bold">Book on WhatsApp</span>
-                <span className="block text-sm text-white/80">Usually the quickest way to reach us</span>
+                <span className="block text-sm text-white/60">Usually the quickest way to reach us</span>
               </span>
             </a>
             {phone && (

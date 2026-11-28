@@ -11,6 +11,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { Reveal } from "@/components/ui/Reveal";
 import { SanityImage } from "@/components/ui/SanityImage";
 import { UniversityCard } from "@/components/finder/Cards";
+import { bookingHref } from "@/lib/booking";
 import { applyHref, catalogueSummary, countryInfo, topUniversities } from "@/lib/catalogue";
 import { getLibrary, getSiteContent, whatsappHref } from "@/lib/content";
 import { formatDate, shortName } from "@/lib/format";
@@ -342,7 +343,7 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
         </section>
       )}
 
-      <CtaBand whatsapp={c.whatsappNumber} title={`Thinking about ${name}?`} message={`Hi Edusphere, I'm interested in studying in ${name}.`} consultHref={`/contact?destination=${d.id}#enquiry`} />
+      <CtaBand whatsapp={c.whatsappNumber} title={`Thinking about ${name}?`} message={`Hi Edusphere, I'm interested in studying in ${name}.`} consultHref={bookingHref(d.id)} />
     </>
   );
 }

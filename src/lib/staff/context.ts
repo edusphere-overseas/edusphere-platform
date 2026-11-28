@@ -91,7 +91,7 @@ export const LEAD_STATUSES = [
 export const LEAD_SOURCES: Record<string, string> = {
   website_enquiry: "Website enquiry",
   portal_signup: "Portal sign-up",
-  booking: "Booking",
+  booking: "Consultation booking",
   programme: "Programme enquiry",
   course_finder: "Website application",
   eligibility_check: "Eligibility check",
