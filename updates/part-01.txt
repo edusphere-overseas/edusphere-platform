@@ -1,0 +1,787 @@
+#==EDU:FILE src/app/(site)/course-finder/page.tsx
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowRight, ClipboardCheck } from "lucide-react";
+import { Listing, ListingSkeleton } from "@/components/finder/Listing";
+import { PageHero } from "@/components/pages/PageHero";
+import { catalogueSummary } from "@/lib/catalogue";
+import { getSiteContent } from "@/lib/content";
+import { formatDate } from "@/lib/format";
+
+export const metadata: Metadata = {
+  title: "Course finder: universities and courses abroad",
+  description:
+    "Compare universities and courses in the UK, Australia, the USA, Canada, New Zealand and Europe by degree, subject, location and tuition in rupees. Check your eligibility and apply free with Edusphere Overseas.",
+};
+
+const fmt = (n: number) => n.toLocaleString("en-IN");
+
+export default async function CourseFinderPage({ searchParams }: PageProps<"/course-finder">) {
+  const c = await getSiteContent();
+  if (!c.sections.courseFinder) notFound();
+  const { total, updated } = await catalogueSummary();
+
+  return (
+    <>
+      <PageHero
+        eyebrow="Study abroad"
+        crumbs={[{ href: "/course-finder", label: "Course finder" }]}
+        title={
+          <>
+            Find your <span className="text-teal-light">university</span>
+          </>
+        }
+        intro={`Compare ${fmt(total.universities)} universities and colleges and ${fmt(total.courses)} courses by degree, subject, location and tuition in rupees. Check your eligibility, then apply free: your counsellor takes it from there.`}
+      >
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Link href="/check-eligibility" className="inline-flex items-center justify-center gap-2 rounded-full bg-teal px-6 py-3.5 font-semibold text-white transition hover:bg-teal-light">
+            <ClipboardCheck className="h-4.5 w-4.5" aria-hidden="true" />
+            Check my eligibility
+          </Link>
+          <Link href="/apply" className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5">
+            Apply to a university
+            <ArrowRight className="h-4.5 w-4.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </PageHero>
+      <section className="bg-mist py-10 text-ink scheme-light sm:py-14">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <Suspense fallback={<ListingSkeleton />}>
+            <Results searchParams={searchParams} />
+          </Suspense>
+        </div>
+      </section>
+      <section className="border-t border-white/8 bg-deeper py-10">
+        <div className="mx-auto max-w-7xl px-5 text-sm leading-relaxed text-white/55 sm:px-8">
+          <h2 className="font-bold text-white/80">About these details</h2>
+          <p className="mt-2 max-w-3xl">
+            University, course and fee details are a guide, updated every month{updated ? ` (last update ${formatDate(updated)})` : ""}. Courses, fees and entry
+            requirements change, so your counsellor confirms the details with the university before you apply.
+          </p>
+        </div>
+      </section>
+    </>
+  );
+}
+
+async function Results({ searchParams }: { searchParams: PageProps<"/course-finder">["searchParams"] }) {
+  return <Listing sp={await searchParams} basePath="/course-finder" />;
+}
+#==EDU:FILE src/app/(site)/universities/[id]/page.tsx
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, ChevronRight, ClipboardCheck, FileText, Globe, GraduationCap, Landmark, MapPin, Users, Wallet } from "lucide-react";
+import { CourseTable } from "@/components/finder/CourseTable";
+import { Flag, Monogram, placeOf, UniversityCard } from "@/components/finder/Cards";
+import { WhatsAppIcon } from "@/components/icons";
+import {
+  applyHref,
+  countryInfo,
+  eligibilityHref,
+  lakh,
+  LEVELS,
+  levelShort,
+  locationLabel,
+  MAIN_INTAKES,
+  money,
+  prebuiltUniversityIds,
+  universityDetails,
+} from "@/lib/catalogue";
+import { getSiteContent, whatsappHref } from "@/lib/content";
+import { countryShort, requirementText } from "@/lib/eligibility";
+
+export async function generateStaticParams() {
+  return (await prebuiltUniversityIds()).map((id) => ({ id }));
+}
+
+async function load(params: Promise<{ id: string }>) {
+  const { id } = await params;
+  return universityDetails(decodeURIComponent(id).slice(0, 40));
+}
+
+export async function generateMetadata({ params }: PageProps<"/universities/[id]">): Promise<Metadata> {
+  const d = await load(params);
+  if (!d) return {};
+  const u = d.university;
+  const where = placeOf(u) || countryInfo(u.country)?.name;
+  return {
+    title: `${u.name}: courses, fees and admissions`,
+    description: `${u.name}, ${where}: ${u.courses ? `${u.courses} courses, ` : ""}${d.feeInr ? `tuition about ${lakh(d.feeInr)} a year, ` : ""}entry requirements for Indian students. Check your eligibility and apply free with Edusphere Overseas.`,
+  };
+}
+
+const DOCUMENTS = {
+  ug: ["10th and 12th mark sheets", "Passport", "English test score (IELTS, PTE, TOEFL or Duolingo)", "Statement of purpose", "One or two letters of recommendation", "Proof of funds, for the visa"],
+  pg: [
+    "Degree certificate and transcripts (and 10th and 12th mark sheets)",
+    "Passport",
+    "English test score (IELTS, PTE, TOEFL or Duolingo)",
+    "Statement of purpose and CV",
+    "Two letters of recommendation",
+    "Work experience letters, if any",
+    "Proof of funds, for the visa",
+  ],
+};
+
+export default function UniversityPage({ params }: PageProps<"/universities/[id]">) {
+  // Most universities aren't built ahead, so the page streams in behind a placeholder
+  return (
+    <Suspense fallback={<UniversitySkeleton />}>
+      <University params={params} />
+    </Suspense>
+  );
+}
+
+function UniversitySkeleton() {
+  return (
+    <div aria-hidden="true">
+      <div className="mx-auto max-w-7xl px-5 pt-20 pb-16 sm:px-8">
+        <div className="flex items-center gap-6">
+          <div className="h-24 w-24 animate-pulse rounded-xl bg-white/10" />
+          <div className="grid flex-1 gap-3">
+            <div className="h-10 w-2/3 animate-pulse rounded-xl bg-white/10" />
+            <div className="h-5 w-1/3 animate-pulse rounded-lg bg-white/10" />
+          </div>
+        </div>
+      </div>
+      <div className="h-[40rem] bg-mist" />
+    </div>
+  );
+}
+
+async function University({ params }: { params: PageProps<"/universities/[id]">["params"] }) {
+  const [d, c] = await Promise.all([load(params), getSiteContent()]);
+  if (!d) notFound();
+  const u = d.university;
+  const info = countryInfo(u.country)!;
+  const where = placeOf(u, false);
+  const type = u.type === "public" ? "Public" : u.type === "private" ? "Private" : "";
+  const kind = /college/i.test(u.name) ? "college" : /institute|school/i.test(u.name) ? "institution" : "university";
+  const levelNames = d.levels.map((l) => levelShort(l));
+  const levelWords = d.levels.map((l) => (l === "pgcert" ? "PG diplomas" : l === "doctorate" ? "PhDs" : `${levelShort(l).toLowerCase()}s`.replace("'ss", "'s")));
+  const admissionLevels = (d.levels.length ? d.levels : ["bachelor", "master"]).filter((l) => l === "bachelor" || l === "master" || l === "diploma" || l === "pgcert").slice(0, 3);
+  const intakes = MAIN_INTAKES[u.country] ?? [];
+  const short = u.name.replace(/\s+\([^)]*\)$/, "");
+
+  const highlights = [
+    { icon: MapPin, label: "Location", value: [where, info.short].filter(Boolean).join(", ") },
+    type && { icon: Landmark, label: "Type", value: type },
+    { icon: Wallet, label: "Typical tuition", value: d.feeInr ? `≈ ${lakh(d.feeInr)} a year` : "Ask your counsellor", note: d.feeInr ? money(u.feeYear, u.currency) + (u.country === "usa" ? " (out-of-state, undergraduate)" : " (first year)") : "" },
+    u.courses > 0 && { icon: GraduationCap, label: "Courses listed", value: u.courses.toLocaleString("en-IN"), note: levelNames.join(", ") },
+    u.students > 0 && { icon: Users, label: u.country === "usa" ? "Undergraduates" : "Students", value: u.students.toLocaleString("en-IN") },
+    intakes.length > 0 && { icon: CalendarDays, label: "Main intakes", value: intakes.join(" and ") },
+    u.country === "canada" && { icon: BadgeCheck, label: "Post-graduation work permit", value: u.pgwp ? "Has eligible programmes" : "Check with your counsellor" },
+  ].filter(Boolean) as { icon: typeof MapPin; label: string; value: string; note?: string }[];
+
+  const about = [
+    `${u.name} is ${type ? `a ${type.toLowerCase()}` : `a`} ${kind} in ${[where, countryShort(u.country)].filter(Boolean).join(", ")}.`,
+    u.courses ? `${u.courses.toLocaleString("en-IN")} courses for international students are listed here${levelNames.length ? `: ${levelWords.slice(0, -1).join(", ")}${levelWords.length > 1 ? " and " : ""}${levelWords[levelWords.length - 1]}` : ""}.` : "",
+    d.feeInr ? `Typical first-year tuition is about ${lakh(d.feeInr)} (${money(u.feeYear, u.currency)}).` : "",
+    "Edusphere's counsellors help you choose the course, prepare your application and visa, and stay with you until you fly, free of charge.",
+  ].filter(Boolean);
+
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    ...(d.courses.length ? [{ id: "courses", label: "Courses and fees" }] : []),
+    { id: "admissions", label: "Admissions" },
+    ...(d.similar.length ? [{ id: "similar", label: "Similar universities" }] : []),
+  ];
+
+  return (
+    <>
+      <section className="relative isolate overflow-hidden border-b border-white/8">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-48 -right-40 -z-10 h-[34rem] w-[34rem] rounded-full bg-teal/20 blur-[120px]" />
+        <div className="mx-auto max-w-7xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12 sm:pb-16">
+          <nav aria-label="Breadcrumb">
+            <ol className="flex flex-wrap items-center gap-1 text-sm text-white/50">
+              <li>
+                <Link href="/" className="hover:text-white">
+                  Home
+                </Link>
+              </li>
+              {[
+                ...(c.sections.courseFinder ? [{ href: "/course-finder", label: "Course finder" }] : []),
+                { href: `/destinations/${u.country}/universities`, label: `Universities in ${info.short}` },
+              ].map((x) => (
+                <li key={x.href} className="flex items-center gap-1">
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Link href={x.href} className="hover:text-white">
+                    {x.label}
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <div className="mt-10 flex flex-col gap-6 sm:flex-row sm:items-center">
+            <Monogram name={u.name} className="h-20 w-20 text-2xl sm:h-24 sm:w-24 sm:text-3xl" />
+            <div className="min-w-0">
+              <h1 className="text-3xl leading-tight font-extrabold tracking-[-0.02em] text-balance text-white sm:text-5xl">{u.name}</h1>
+              <p className="mt-3 flex flex-wrap items-center gap-2 text-white/70">
+                <MapPin className="h-4 w-4" aria-hidden="true" />
+                {[where, info.name].filter(Boolean).join(", ")}
+                <Flag country={u.country} className="h-4 w-6" />
+              </p>
+              <p className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                {type && <span className="rounded-full bg-white/10 px-3 py-1 text-white/85">{type}</span>}
+                {u.courses > 0 && <span className="rounded-full bg-white/10 px-3 py-1 text-white/85">{u.courses.toLocaleString("en-IN")} courses</span>}
+                {d.feeInr > 0 && <span className="rounded-full bg-white/10 px-3 py-1 text-white/85">Tuition ≈ {lakh(d.feeInr)}/yr</span>}
+                {u.country === "canada" && u.pgwp && <span className="rounded-full bg-teal/25 px-3 py-1 text-teal-light">PGWP-eligible programmes</span>}
+              </p>
+            </div>
+          </div>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Link href={eligibilityHref({ university: u.id, country: u.country })} className="inline-flex items-center justify-center gap-2 rounded-full bg-teal px-6 py-3.5 font-semibold text-white transition hover:bg-teal-light">
+              <ClipboardCheck className="h-4.5 w-4.5" aria-hidden="true" />
+              Check eligibility
+            </Link>
+            <Link href={applyHref({ university: u.id, country: u.country })} className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-deep transition hover:bg-mist">
+              Apply now
+              <ArrowRight className="h-4.5 w-4.5" aria-hidden="true" />
+            </Link>
+            {u.website && (
+              <a href={u.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5">
+                <Globe className="h-4.5 w-4.5" aria-hidden="true" />
+                Official website
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">(opens a new tab)</span>
+              </a>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <nav aria-label="On this page" className="sticky top-16 z-30 border-b border-deep/8 bg-white/95 backdrop-blur">
+        <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 sm:px-8">
+          {tabs.map((t) => (
+            <li key={t.id}>
+              <a href={`#${t.id}`} className="block border-b-2 border-transparent px-3 py-3.5 text-sm font-semibold whitespace-nowrap text-slate hover:border-teal hover:text-deep">
+                {t.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className="bg-mist text-ink scheme-light">
+        <div className="mx-auto grid max-w-7xl items-start gap-8 px-5 py-10 sm:px-8 sm:py-14 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid min-w-0 gap-12">
+            <section id="overview" className="scroll-mt-32">
+              <h2 className="text-2xl font-extrabold text-deep">Highlights</h2>
+              <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {highlights.map((h) => (
+                  <div key={h.label} className="flex gap-3 rounded-2xl bg-white p-4 ring-1 ring-deep/8">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal">
+                      <h.icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <dt className="text-xs font-semibold tracking-wide text-slate uppercase">{h.label}</dt>
+                      <dd className="mt-0.5 font-bold text-deep">{h.value}</dd>
+                      {h.note && <dd className="mt-0.5 text-xs text-slate">{h.note}</dd>}
+                    </div>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-6 max-w-3xl space-y-3 leading-relaxed text-slate">
+                {about.map((p) => (
+                  <p key={p}>{p}</p>
+                ))}
+              </div>
+            </section>
+
+            {d.courses.length > 0 && (
+              <section id="courses" className="scroll-mt-32">
+                <h2 className="text-2xl font-extrabold text-deep">Courses and fees</h2>
+                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate">
+                  Courses open to international students. Fees are a guide, shown in rupees at this month&apos;s exchange rate; your counsellor confirms them with the
+                  university.
+                </p>
+                <div className="mt-5">
+                  <CourseTable
+                    courses={d.courses.map(({ title, level, months, feeYearInr, url }) => ({ title, level, months, feeYearInr, url }))}
+                    levels={d.levels}
+                    university={u.id}
+                    country={u.country}
+                  />
+                </div>
+              </section>
+            )}
+
+            <section id="admissions" className="scroll-mt-32">
+              <h2 className="text-2xl font-extrabold text-deep">Admissions</h2>
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate">
+                Typical entry requirements for Indian students in {countryShort(u.country)}. Each course sets its own, so treat these as a guide and check your eligibility for
+                a quick answer.
+              </p>
+              <div className="mt-5 grid gap-3 lg:grid-cols-2">
+                {admissionLevels.map((l) => {
+                  const r = requirementText(u.country, l);
+                  if (!r) return null;
+                  return (
+                    <div key={l} className="rounded-2xl bg-white p-5 ring-1 ring-deep/8">
+                      <h3 className="font-extrabold text-deep">{LEVELS.find((x) => x.id === l)?.label}</h3>
+                      <p className="mt-2 text-sm leading-relaxed text-slate">
+                        <span className="font-semibold text-deep">Academic: </span>
+                        {r.academic}.
+                      </p>
+                      <p className="mt-1.5 text-sm leading-relaxed text-slate">
+                        <span className="font-semibold text-deep">English: </span>
+                        {r.english}.
+                      </p>
+                      {r.notes.map((n) => (
+                        <p key={n} className="mt-1.5 text-sm leading-relaxed text-slate">
+                          {n}
+                        </p>
+                      ))}
+                      <Link href={eligibilityHref({ university: u.id, country: u.country, level: l })} className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-teal hover:text-navy">
+                        Check your eligibility for {levelShort(l)}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                {(["ug", "pg"] as const).map((k) => (
+                  <div key={k} className="rounded-2xl bg-white p-5 ring-1 ring-deep/8">
+                    <h3 className="flex items-center gap-2 font-extrabold text-deep">
+                      <FileText className="h-4.5 w-4.5 text-teal" aria-hidden="true" />
+                      Documents you&apos;ll usually need ({k === "ug" ? "undergraduate" : "postgraduate"})
+                    </h3>
+                    <ul className="mt-3 grid gap-1.5 text-sm text-slate">
+                      {DOCUMENTS[k].map((x) => (
+                        <li key={x} className="flex gap-2">
+                          <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" />
+                          {x}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {d.similar.length > 0 && (
+              <section id="similar" className="scroll-mt-32">
+                <h2 className="text-2xl font-extrabold text-deep">
+                  Similar universities{u.location ? ` in ${locationLabel(u.country, u.location)}` : ""}
+                </h2>
+                <ul className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-2">
+                  {d.similar.map((h) => (
+                    <UniversityCard key={h.u.id} hit={h} />
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          <aside className="lg:sticky lg:top-32">
+            <div className="rounded-3xl bg-deep p-6 text-white shadow-[0_30px_60px_-30px_rgba(13,34,54,0.6)]">
+              <p className="text-xs font-bold tracking-wide text-teal-light uppercase">Free counselling</p>
+              <h2 className="mt-2 text-xl font-extrabold">Interested in {short}?</h2>
+              <p className="mt-2 text-sm leading-relaxed text-white/70">See if you&apos;re eligible in two minutes, or apply now and your counsellor takes it from there.</p>
+              <div className="mt-5 grid gap-2.5">
+                <Link href={eligibilityHref({ university: u.id, country: u.country })} className="inline-flex items-center justify-center gap-2 rounded-full bg-teal px-5 py-3 font-semibold text-white hover:bg-teal-light">
+                  <ClipboardCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                  Check eligibility
+                </Link>
+                <Link href={applyHref({ university: u.id, country: u.country })} className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3 font-semibold text-deep hover:bg-mist">
+                  Apply now
+                  <ArrowRight className="h-4.5 w-4.5" aria-hidden="true" />
+                </Link>
+                <a
+                  href={whatsappHref(c.whatsappNumber, `Hi Edusphere, I'd like to know more about ${u.name}.`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white ring-1 ring-white/25 hover:bg-white/5"
+                >
+                  <WhatsAppIcon className="h-4.5 w-4.5 text-[#25D366]" />
+                  Ask on WhatsApp
+                </a>
+              </div>
+            </div>
+            <p className="mt-4 px-2 text-xs leading-relaxed text-slate">
+              Details are a guide and can change. Edusphere is an independent consultancy: this page isn&apos;t run by the university.
+            </p>
+          </aside>
+        </div>
+      </div>
+    </>
+  );
+}
+#==EDU:FILE src/components/finder/Listing.tsx
+import Link from "next/link";
+import { ArrowRight, ChevronLeft, ChevronRight, Info, PencilLine, Search, SearchX, Sparkles, X } from "lucide-react";
+import { CourseCard, Flag, UniversityCard } from "@/components/finder/Cards";
+import { FilterForm, MobileFilters } from "@/components/finder/FilterForm";
+import {
+  applyHref,
+  CATALOGUE_COUNTRIES,
+  countryInfo,
+  eligibilityHref,
+  FEE_BUCKETS,
+  FINDER_SORTS,
+  getUniversity,
+  LEVELS,
+  levelShort,
+  listCourses,
+  listUniversities,
+  locationLabel,
+  normaliseFilters,
+  SUBJECTS,
+  type Facets,
+  type FinderSort,
+} from "@/lib/catalogue";
+import { countryShort } from "@/lib/eligibility";
+
+const PER_PAGE = 20;
+const fmt = (n: number) => n.toLocaleString("en-IN");
+type Params = Record<string, string | string[] | undefined>;
+
+const many = (sp: Params, k: string, max = 12) =>
+  ([] as string[])
+    .concat(sp[k] ?? [])
+    .flatMap((v) => v.split(","))
+    .map((v) => v.trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, max);
+const one = (sp: Params, k: string, max = 80) => (many(sp, k, 1)[0] ?? "").slice(0, max);
+
+const LOCATION_WORD: Record<string, string> = { uk: "City", "new-zealand": "City", europe: "Country", canada: "Province", usa: "State", australia: "State" };
+
+/**
+ * The finder's listing: a filter column, then cards with "Know more", "Check eligibility" and
+ * "Apply". Used by the course finder and each country's universities page (`fixedCountry`).
+ */
+export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; basePath: string; fixedCountry?: string }) {
+  const uni = one(sp, "u", 40) ? await getUniversity(one(sp, "u", 40)) : null;
+  const f = await normaliseFilters({
+    q: one(sp, "q"),
+    country: fixedCountry ?? one(sp, "country"),
+    levels: many(sp, "level"),
+    subjects: many(sp, "subject"),
+    locations: many(sp, "loc", 20),
+    fee: one(sp, "fee"),
+    types: many(sp, "type"),
+  });
+  const sort = (FINDER_SORTS.some((s) => s.id === one(sp, "sort")) ? one(sp, "sort") : "recommended") as FinderSort;
+  const view = f.courseData && (one(sp, "view") === "courses" || uni) ? "courses" : "universities";
+  const page = Math.min(Math.max(1, Number.parseInt(one(sp, "page")) || 1), 500);
+  const offset = (page - 1) * PER_PAGE;
+
+  const res =
+    view === "courses"
+      ? await listCourses({ ...f, university: uni?.id }, { sort, offset, limit: PER_PAGE })
+      : await listUniversities(f, { sort, offset, limit: PER_PAGE });
+  const pages = Math.ceil(res.total / PER_PAGE);
+  const facets = res.facets;
+  const info = f.country ? countryInfo(f.country) : null;
+
+  // Links that keep the current filters
+  const state: Record<string, string | string[]> = {
+    q: f.q,
+    country: fixedCountry ? "" : f.country,
+    level: f.levels,
+    subject: f.subjects,
+    loc: f.locations,
+    fee: f.fee,
+    type: f.types,
+    sort: sort === "recommended" ? "" : sort,
+    view: view === "courses" ? "courses" : "",
+    u: uni && view === "courses" ? uni.id : "",
+  };
+  const link = (over: Record<string, string | string[] | number | undefined> = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...state, ...over })) for (const x of ([] as (string | number | undefined)[]).concat(v)) if (x !== undefined && x !== "") p.append(k, String(x));
+    const s = p.toString();
+    return `${basePath}${s ? `?${s}` : ""}`;
+  };
+  const without = (k: string, v?: string) => link({ [k]: v === undefined ? "" : ([] as string[]).concat(state[k]).filter((x) => x !== v), page: undefined });
+
+  const chips: { label: string; href: string }[] = [
+    ...(f.country && !fixedCountry ? [{ label: info!.short, href: without("country") }] : []),
+    ...f.levels.map((l) => ({ label: levelShort(l), href: without("level", l) })),
+    ...f.subjects.map((s) => ({ label: SUBJECTS.find((x) => x.id === s)?.short ?? s, href: without("subject", s) })),
+    ...f.locations.map((l) => ({ label: locationLabel(f.country, l), href: without("loc", l) })),
+    ...(f.fee ? [{ label: FEE_BUCKETS.find((b) => b.id === f.fee)!.label, href: without("fee") }] : []),
+    ...f.types.map((t) => ({ label: t === "public" ? "Public" : "Private", href: without("type", t) })),
+    ...(uni && view === "courses" ? [{ label: `At ${uni.name}`, href: without("u") }] : []),
+  ];
+  const clearAll = fixedCountry ? basePath : f.country ? `${basePath}?country=${f.country}` : basePath;
+
+  const where = f.locations.length === 1 ? `${locationLabel(f.country, f.locations[0])}, ${info?.short}` : info ? countryShort(info.id) : "abroad";
+  const heading = `${view === "courses" ? "Courses" : "Universities"} in ${where}${f.levels.length === 1 ? ` for ${levelShort(f.levels[0])}` : ""}${
+    f.subjects.length === 1 ? ` in ${SUBJECTS.find((s) => s.id === f.subjects[0])?.short}` : ""
+  }`;
+  const level = f.levels.length === 1 ? f.levels[0] : undefined;
+  // Inputs start from the address each time it changes (a removed chip unticks its box)
+  const key = JSON.stringify(state);
+
+  return (
+    <FilterForm action={basePath} defaults={{ sort: "recommended", view: "universities" }}>
+      {view === "courses" && <input type="hidden" name="view" value="courses" />}
+      {uni && view === "courses" && <input type="hidden" name="u" value={uni.id} />}
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-deep sm:text-3xl">{heading}</h2>
+          <p className="mt-1.5 text-sm text-slate" aria-live="polite">
+            {fmt(res.total)} {view === "courses" ? (res.total === 1 ? "course" : "courses") : res.total === 1 ? "university" : "universities"}
+            {pages > 1 && ` · page ${page} of ${fmt(pages)}`}
+          </p>
+        </div>
+        {f.courseData && (
+          <nav aria-label="Show universities or courses" className="flex gap-1 rounded-full bg-white p-1 ring-1 ring-deep/10">
+            {(["universities", "courses"] as const).map((v) => (
+              <Link
+                key={v}
+                href={link({ view: v === "courses" ? "courses" : "", u: undefined, page: undefined, sort: v === view ? state.sort : "" })}
+                aria-current={view === v ? "page" : undefined}
+                className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition ${view === v ? "bg-deep text-white" : "text-slate hover:text-deep"}`}
+              >
+                {v}
+              </Link>
+            ))}
+          </nav>
+        )}
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+        <aside aria-label="Filters" className="lg:sticky lg:top-24">
+          <MobileFilters count={chips.length}>
+            <Filters key={key} f={f} facets={facets} fixedCountry={fixedCountry} chips={chips} clearAll={clearAll} view={view} />
+          </MobileFilters>
+        </aside>
+
+        <div className="min-w-0 transition-opacity group-data-[pending]/finder:opacity-50">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="relative min-w-0 flex-1 basis-64">
+              <span className="sr-only">{view === "courses" ? "Search courses" : "Search universities"}</span>
+              <Search className="pointer-events-none absolute top-1/2 left-4 h-4.5 w-4.5 -translate-y-1/2 text-slate" aria-hidden="true" />
+              <input
+                key={key}
+                type="search"
+                name="q"
+                defaultValue={f.q}
+                maxLength={80}
+                placeholder={view === "courses" ? "Search courses, e.g. data science" : "Search by university or city"}
+                className="w-full rounded-full border border-slate/25 bg-white py-3 pr-24 pl-11 text-[0.95rem] text-ink outline-none placeholder:text-slate/60 focus:border-teal focus:ring-3 focus:ring-teal/20"
+              />
+              <button type="submit" className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full bg-teal px-4 py-2 text-sm font-semibold text-white hover:bg-navy">
+                Search
+              </button>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate">
+              <span className="whitespace-nowrap">Sort by</span>
+              <select key={key} name="sort" defaultValue={sort} className="rounded-full border border-slate/25 bg-white py-2.5 pr-8 pl-4 text-sm font-semibold text-deep outline-none focus:border-teal">
+                {FINDER_SORTS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {chips.length > 0 && (
+            <ul className="mt-4 flex flex-wrap items-center gap-2" aria-label="Filters in use">
+              {chips.map((c) => (
+                <li key={c.href + c.label}>
+                  <Link href={c.href} scroll={false} className="inline-flex items-center gap-1.5 rounded-full bg-deep/6 py-1.5 pr-2.5 pl-3.5 text-sm font-semibold text-deep hover:bg-deep/10">
+                    {c.label}
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="sr-only">(remove)</span>
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link href={clearAll} scroll={false} className="px-2 text-sm font-semibold text-teal hover:text-navy">
+                  Clear all
+                </Link>
+              </li>
+            </ul>
+          )}
+
+          {info && !f.courseData && (
+            <p className="mt-4 flex items-start gap-3 rounded-2xl bg-white p-4 text-sm leading-relaxed text-slate ring-1 ring-deep/8">
+              <Info className="mt-0.5 h-4.5 w-4.5 shrink-0 text-teal" aria-hidden="true" />
+              Course lists for {countryShort(info.id)} aren&apos;t shown here yet. Choose a university, then check your eligibility or apply and tell us your course: your
+              counsellor does the rest.
+            </p>
+          )}
+
+          <Link
+            href={eligibilityHref({ country: f.country || undefined, level })}
+            className="mt-4 flex items-center gap-4 rounded-2xl bg-gradient-to-r from-deep to-navy p-4 text-white transition hover:to-teal sm:p-5"
+          >
+            <Sparkles className="h-6 w-6 shrink-0 text-teal-light" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">Not sure where you&apos;d get in?</span>
+              <span className="block text-sm text-white/75">Check your eligibility in two minutes, free.</span>
+            </span>
+            <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+          </Link>
+
+          {res.total === 0 ? (
+            <div className="mt-6 flex flex-col items-start gap-4 rounded-3xl border border-dashed border-slate/30 bg-white p-8">
+              <SearchX className="h-8 w-8 text-teal" aria-hidden="true" />
+              <h3 className="text-xl font-extrabold text-deep">Nothing matches these filters</h3>
+              <p className="max-w-2xl leading-relaxed text-slate">
+                Try removing a filter or searching for something else. We&apos;re partnered with almost every university, including many that aren&apos;t in these lists, so you can
+                also apply and type the university&apos;s name.
+              </p>
+              <Link href={applyHref({ country: f.country || undefined, level })} className="inline-flex items-center gap-2 rounded-full bg-teal px-5 py-3 font-semibold text-white hover:bg-navy">
+                Apply anyway
+                <ArrowRight className="h-4.5 w-4.5" aria-hidden="true" />
+              </Link>
+            </div>
+          ) : view === "courses" ? (
+            <ul className="mt-6 grid grid-cols-1 gap-3">
+              {res.items.map((h, i) =>
+                "c" in h ? <CourseCard key={`${h.c.university.id}-${h.c.title}-${h.c.level}-${i}`} hit={h} /> : null,
+              )}
+            </ul>
+          ) : (
+            <ul className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
+              {res.items.map((h) => ("u" in h ? <UniversityCard key={h.u.id} hit={h} level={level} /> : null))}
+            </ul>
+          )}
+
+          {pages > 1 && <Pagination page={page} pages={pages} href={(p) => link({ page: p === 1 ? undefined : p })} />}
+
+          <p className="mt-8 text-xs leading-relaxed text-slate">
+            Tuition is a guide: a typical first-year fee, in rupees at this month&apos;s exchange rate. For the USA it is out-of-state undergraduate tuition; graduate fees
+            differ. Your counsellor confirms fees and entry requirements with the university.
+          </p>
+
+          <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-3xl bg-white p-6 ring-1 ring-deep/8 sm:flex-row sm:items-center sm:p-8">
+            <div>
+              <h3 className="text-xl font-extrabold text-deep">University not in the list?</h3>
+              <p className="mt-1.5 max-w-2xl leading-relaxed text-slate">We&apos;re partnered with almost every university. Apply and type its name: your counsellor does the rest.</p>
+            </div>
+            <Link href={applyHref({ country: f.country || undefined })} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-deep px-5 py-3 font-semibold text-white hover:bg-navy">
+              <PencilLine className="h-4.5 w-4.5" aria-hidden="true" />
+              Apply for another university
+            </Link>
+          </div>
+        </div>
+      </div>
+    </FilterForm>
+  );
+}
+
+function Filters({
+  f,
+  facets,
+  fixedCountry,
+  chips,
+  clearAll,
+  view,
+}: {
+  f: Awaited<ReturnType<typeof normaliseFilters>>;
+  facets: Facets;
+  fixedCountry?: string;
+  chips: unknown[];
+  clearAll: string;
+  view: string;
+}) {
+  const unit = view === "courses" ? "courses" : "universities";
+  const locations = Object.entries(facets.location)
+    .sort((a, b) => b[1] - a[1])
+    .map(([value, n]) => ({ value, n, label: locationLabel(f.country, value) }));
+  const selectedLoc = new Set(f.locations);
+  const shownLoc = [...locations.filter((l) => selectedLoc.has(l.value)), ...locations.filter((l) => !selectedLoc.has(l.value))];
+  const hasFees = Object.values(facets.fee).some((n) => n > 0) || !!f.fee;
+  const hasTypes = (facets.type.public ?? 0) + (facets.type.private ?? 0) > 0 || f.types.length > 0;
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 ring-1 ring-deep/8">
+        <p className="font-extrabold text-deep">Filters</p>
+        {chips.length > 0 && (
+          <Link href={clearAll} scroll={false} className="text-sm font-semibold text-teal hover:text-navy">
+            Clear all
+          </Link>
+        )}
+      </div>
+
+      {!fixedCountry && (
+        <Group title="Country">
+          <Option type="radio" name="country" value="" checked={!f.country} label="All countries" />
+          {CATALOGUE_COUNTRIES.map((c) => (
+            <Option key={c.id} type="radio" name="country" value={c.id} checked={f.country === c.id} label={c.name} count={facets.country[c.id] ?? 0} unit={unit} flag={c.id} />
+          ))}
+        </Group>
+      )}
+
+      {f.courseData && (
+        <Group title="Degree">
+          {LEVELS.map((l) => (
+            <Option key={l.id} type="checkbox" name="level" value={l.id} checked={f.levels.includes(l.id)} label={l.short} count={facets.level[l.id] ?? 0} unit={unit} />
+          ))}
+        </Group>
+      )}
+
+      {f.courseData && (
+        <Group title="Subject" scroll>
+          {SUBJECTS.map((s) => (
+            <Option key={s.id} type="checkbox" name="subject" value={s.id} checked={f.subjects.includes(s.id)} label={s.short} count={facets.subject[s.id] ?? 0} unit={unit} />
+          ))}
+        </Group>
+      )}
+
+      {f.country && shownLoc.length > 1 && (
+        <Group title={LOCATION_WORD[f.country] ?? "Location"} scroll>
+          {shownLoc.slice(0, 60).map((l) => (
+            <Option key={l.value} type="checkbox" name="loc" value={l.value} checked={selectedLoc.has(l.value)} label={l.label} count={l.n} unit={unit} />
+          ))}
+        </Group>
+      )}
+
+      {hasFees && (
+        <Group title="First-year tuition">
+          <Option type="radio" name="fee" value="" checked={!f.fee} label="Any" />
+          {FEE_BUCKETS.map((b) => (
+            <Option key={b.id} type="radio" name="fee" value={b.id} checked={f.fee === b.id} label={b.label} count={facets.fee[b.id] ?? 0} unit={unit} />
+          ))}
+        </Group>
+      )}
+
+      {hasTypes && (
+        <Group title="Type">
+          {(["public", "private"] as const).map((t) => (
+            <Option key={t} type="checkbox" name="type" value={t} checked={f.types.includes(t)} label={t === "public" ? "Public" : "Private"} count={facets.type[t] ?? 0} unit={unit} />
+          ))}
+        </Group>
+      )}
+
+      <noscript>
+        <button type="submit" className="w-full rounded-full bg-teal px-5 py-3 font-semibold text-white">
+          Apply filters
+        </button>
+      </noscript>
+    </div>
+  );
+}
+
+function Group({ title, scroll, children }: { title: string; scroll?: boolean; children: React.ReactNode }) {
+  return (
+    <fieldset className="rounded-2xl bg-white px-4 py-3.5 ring-1 ring-deep/8">
+      <legend className="sr-only">{title}</legend>
+      <p aria-hidden="true" className="mb-2 text-sm font-extrabold text-deep">
+        {title}
+      </p>
+      <div className={`grid gap-0.5 ${scroll ? "max-h-64 overflow-y-auto overscroll-contain pr-1" : ""}`}>{children}</div>
+    </fieldset>
+  );
+}
+
+function Option({
+  type,
+  name,
+  value,
+  checked,
+  label,
