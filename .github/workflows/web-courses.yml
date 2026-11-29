@@ -1,0 +1,73 @@
+name: Collect courses from university websites
+
+# Canada, New Zealand and Europe: reads each institution's public course pages
+# (scripts/catalogue/web-courses.mjs, polite: robots.txt, one page at a time per site, stops at bot checks),
+# then merges them into the course finder (build.mjs web).
+# Monthly on the 5th, by hand (Run workflow), or when data/catalogue/WEB_REFRESH is committed.
+on:
+  schedule:
+    - cron: "17 2 5 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["data/catalogue/WEB_REFRESH"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-courses
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [canada, new-zealand, eu-de, eu-south, eu-west, eu-north, eu-east]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect courses (${{ matrix.shard }})
+        env:
+          MINUTES: "125"
+          WEB_OUT: web-out
+        run: node scripts/catalogue/web-courses.mjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-${{ matrix.shard }}
+          path: web-out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  merge:
+    needs: collect
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: web-*
+          path: data/catalogue/web
+          merge-multiple: true
+      - name: Merge into the course finder
+        run: node scripts/catalogue/build.mjs web
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/catalogue
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Update courses from university websites (Canada, New Zealand, Europe)"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 15; done
+          exit 1
