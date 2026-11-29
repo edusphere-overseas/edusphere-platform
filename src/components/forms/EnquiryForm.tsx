@@ -5,6 +5,7 @@ import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons";
 import { submitEnquiry } from "@/lib/enquiry";
 import { whatsappHref } from "@/lib/links";
+import { EUROPE_AZ } from "@/lib/destinations";
 
 type Option = { value: string; label: string };
 
@@ -52,7 +53,9 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
   const query = useSyncExternalStore(noSubscribe, browserQuery, serverQuery);
   const fromUrl = new URLSearchParams(query).get("destination") ?? "";
   const [picked, setPicked] = useState<string | null>(null);
-  const destination = picked ?? (destinations.some((o) => o.value === fromUrl) ? fromUrl : "");
+  // the main destinations, then each country in Europe
+  const all = [...destinations, ...EUROPE_AZ.map((c) => ({ value: c.id, label: c.name }))];
+  const destination = picked ?? (all.some((o) => o.value === fromUrl) ? fromUrl : "");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -61,7 +64,7 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
     setState("sending");
     const data = new FormData(form);
     data.set("page", window.location.pathname);
-    const dest = destinations.find((o) => o.value === data.get("destination"));
+    const dest = all.find((o) => o.value === data.get("destination"));
     if (dest) data.set("destination", dest.label);
     try {
       const result = await submitEnquiry(data);
@@ -126,9 +129,16 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
             <option value="">Not sure yet</option>
             {destinations.map((d) => (
               <option key={d.value} value={d.value}>
-                {d.label}
+                {d.value === "europe" ? "Europe (not sure which country)" : d.label}
               </option>
             ))}
+            <optgroup label="Countries in Europe">
+              {EUROPE_AZ.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <label className={label}>

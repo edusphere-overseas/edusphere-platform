@@ -1,376 +1,3 @@
-  Q37: "Lithuania", Q211: "Latvia", Q191: "Estonia", Q233: "Malta", Q229: "Cyprus", Q41: "Greece", Q214: "Slovakia", Q215: "Slovenia",
-  Q224: "Croatia", Q218: "Romania", Q219: "Bulgaria", Q32: "Luxembourg", Q189: "Iceland",
-};
-
-async function wikidata(countryQid, classes) {
-  const query = `SELECT ?u ?uLabel ?cityLabel ?website ?students ?type WHERE {
-  VALUES ?class { ${classes.map((c) => `wd:${c}`).join(" ")} }
-  ?u wdt:P31 ?type . ?type wdt:P279* ?class .
-  ?u wdt:P17 wd:${countryQid} .
-  ?u wdt:P856 ?website .
-  FILTER NOT EXISTS { ?u wdt:P576 ?ended }
-  OPTIONAL { ?u wdt:P131 ?city }
-  OPTIONAL { ?u wdt:P2196 ?students }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-}`;
-  const res = await getJson(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, { headers: { accept: "application/sparql-results+json" } });
-  const byId = new Map();
-  for (const b of res.results.bindings) {
-    const qid = b.u.value.split("/").pop();
-    const name = b.uLabel?.value || "";
-    if (!name || /^Q\d+$/.test(name)) continue;
-    const u = byId.get(qid) || { qid, n: name, t: "", w: "", k: 0 };
-    if (!u.t && b.cityLabel?.value && !/^Q\d+$/.test(b.cityLabel.value)) u.t = b.cityLabel.value;
-    if (!u.w && b.website?.value) u.w = b.website.value;
-    u.k = Math.max(u.k, Math.round(num(b.students?.value)));
-    const type = b.type?.value?.split("/").pop();
-    if (type === PUBLIC_UNIVERSITY) u.ty = "public";
-    else if (type === PRIVATE_UNIVERSITY && !u.ty) u.ty = "private";
-    byId.set(qid, u);
-  }
-  return [...byId.values()];
-}
-
-const UNIVERSITY = "Q3918";
-const PUBLIC_UNIVERSITY = "Q875538";
-const PRIVATE_UNIVERSITY = "Q902104";
-const APPLIED_SCIENCES = "Q1371037";
-
-async function newZealand() {
-  const list = await wikidata("Q664", [UNIVERSITY]);
-  universities["new-zealand"] = list.map((u) => ({ i: `nz-${u.qid}`, n: u.n, c: "new-zealand", r: "", t: u.t, w: u.w, k: u.k, ty: u.ty }));
-  return { universities: list.length };
-}
-
-async function europe() {
-  const out = [];
-  const counts = {};
-  for (const [qid, name] of Object.entries(EUROPE)) {
-    try {
-      const list = await wikidata(qid, [UNIVERSITY, APPLIED_SCIENCES]);
-      counts[name] = list.length;
-      list.forEach((u) => out.push({ i: `eu-${u.qid}`, n: u.n, c: "europe", r: name, t: u.t, w: u.w, k: u.k, ty: u.ty }));
-    } catch (e) {
-      counts[name] = `failed: ${e.message}`;
-    }
-    await new Promise((r) => setTimeout(r, 1200)); // be polite to the public endpoint
-  }
-  const byId = new Map();
-  out.forEach((u) => byId.has(u.i) || byId.set(u.i, u));
-  if (byId.size < 100) throw new Error(`Wikidata Europe: only ${byId.size} universities`);
-  universities.europe = [...byId.values()];
-  return { universities: byId.size, byCountry: counts };
-}
-
-// ---------------------------------------------------------------------------
-// Run
-// ---------------------------------------------------------------------------
-
-await source("australia", ["australia"], true, australia);
-await source("usa", ["usa"], true, usa);
-await source("uk", ["uk"], true, uk);
-await source("canada", ["canada"], false, canada);
-await source("new-zealand", ["new-zealand"], false, newZealand);
-await source("europe", ["europe"], false, europe);
-
-// ---------------------------------------------------------------------------
-// Canada, New Zealand and Europe: courses read from the institutions' own websites (web-courses.mjs)
-// ---------------------------------------------------------------------------
-
-const WEB_COUNTRIES = ["canada", "new-zealand", "europe"];
-
-/** Euros per unit of the other European currencies, for fees stated in kronor, francs, złoty… */
-async function eurRates() {
-  try {
-    const fx = await getJson("https://api.frankfurter.app/latest?from=EUR&to=CHF,SEK,NOK,DKK,PLN,CZK,HUF,RON,ISK", { headers: { accept: "application/json" } });
-    return Object.fromEntries(Object.entries(fx.rates ?? {}).map(([k, v]) => [k, 1 / v]));
-  } catch {
-    return {};
-  }
-}
-
-function webCourses(rates) {
-  const dir = path.join(OUT, "web");
-  const info = {};
-  for (const country of WEB_COUNTRIES) {
-    const ids = new Set((universities[country] ?? []).map((u) => u.i));
-    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f === `${country}.json` || (country === "europe" && /^europe-.+\.json$/.test(f))) : [];
-    const out = [];
-    let n = 0;
-    for (const f of files) {
-      let data = {};
-      try {
-        data = JSON.parse(readFileSync(path.join(dir, f), "utf8")).universities ?? {};
-      } catch {
-        continue;
-      }
-      for (const [id, x] of Object.entries(data)) {
-        if (!ids.has(id) || !x.courses?.length) continue;
-        n++;
-        for (const [title, level, months, fee, url, cur] of x.courses) {
-          let yearly = fee || 0;
-          if (yearly && cur && cur !== "EUR") yearly = rates[cur] ? Math.round(yearly * rates[cur]) : 0;
-          out.push([id, title, level, subjectFromTitle(title), months || 0, yearly, url || ""]);
-        }
-      }
-    }
-    if (out.length) courses[country] = out;
-    info[country] = { courses: out.length, institutions: n };
-  }
-  return info;
-}
-
-report.sources.web = { ok: true, ...webCourses(await eurRates()) };
-log("web", JSON.stringify(report.sources.web));
-
-// Rupees per unit of each currency, for "about ₹X lakh a year" (European Central Bank rates via Frankfurter)
-const INR_FALLBACK = { USD: 88, GBP: 117, AUD: 58, CAD: 63, EUR: 102, NZD: 51 };
-let inr = previous("universities.json")?.inr ?? INR_FALLBACK;
-try {
-  const fx = await getJson("https://api.frankfurter.app/latest?from=INR&to=USD,GBP,AUD,CAD,EUR,NZD", { headers: { accept: "application/json" } });
-  const next = Object.fromEntries(Object.entries(fx.rates ?? {}).map(([k, v]) => [k, Math.round((1 / v) * 100) / 100]));
-  if (Object.keys(next).length >= 5) inr = { ...next, date: fx.date };
-  report.rates = { ok: true, date: fx.date };
-} catch (e) {
-  report.rates = { ok: false, error: String(e.message).slice(0, 200), kept: inr.date ?? "fallback" };
-}
-
-const all = Object.values(universities)
-  .flat()
-  .filter((u) => u.n)
-  .map((u) => Object.fromEntries(Object.entries(u).filter(([, v]) => v !== undefined && v !== "" && v !== 0)));
-all.sort((a, b) => a.c.localeCompare(b.c) || (b.k || 0) - (a.k || 0) || a.n.localeCompare(b.n));
-
-const ok = Object.values(report.sources).some((s) => s.ok);
-if (!ok) {
-  console.error("[catalogue] every source failed; leaving the catalogue unchanged");
-  writeFileSync(path.join(OUT, "last-run.json"), JSON.stringify(report, null, 2) + "\n");
-  process.exit(1);
-}
-
-writeFileSync(path.join(OUT, "universities.json"), JSON.stringify({ generatedAt: report.generatedAt, inr, items: all }) + "\n");
-for (const [country, list] of Object.entries(courses)) {
-  list.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
-  writeFileSync(path.join(OUT, `courses-${country}.json`), JSON.stringify({ generatedAt: report.generatedAt, items: list }) + "\n");
-}
-report.counts = Object.fromEntries(
-  Object.keys(universities).map((c) => [c, { universities: all.filter((u) => u.c === c).length, courses: courses[c]?.length ?? 0 }]),
-);
-writeFileSync(path.join(OUT, "sources.json"), JSON.stringify(report, null, 2) + "\n");
-writeFileSync(path.join(OUT, "last-run.json"), JSON.stringify(report, null, 2) + "\n");
-log("done", JSON.stringify(report.counts));
-#==EDU:FILE scripts/catalogue/ca-websites.json
-{
-"ca-O110095977911": "https://www.nwcc.bc.ca",
-"ca-O111010246767": "http://www.portagecollege.ca/",
-"ca-O113097545597": "http://makamicollege.com",
-"ca-O115221677157": "http://www.stpeterscollege.ca/",
-"ca-O145024872092": "http://www.southeastcollege.org",
-"ca-O146030735072": "https://uontario.ca",
-"ca-O18713200642": "http://www.nait.ca/",
-"ca-O18713227822": "https://www.oldscollege.ca/",
-"ca-O18713250142": "http://www.kingsu.ca/",
-"ca-O18760756062": "https://www.auarts.ca/",
-"ca-O18761482032": "http://www.mtroyal.ca/",
-"ca-O18761749692": "http://www.sait.ca",
-"ca-O18776949622": "https://www.uleth.ca/",
-"ca-O18777577472": "http://www.lakelandcollege.ca/",
-"ca-O18781994282": "https://www.sfu.ca/",
-"ca-O18795445892": "http://www.mhc.ab.ca/",
-"ca-O18795996622": "http://www.norquest.ca/",
-"ca-O18886830282": "https://www.ucalgary.ca/",
-"ca-O19021269652": "https://nscad.ca/",
-"ca-O19021279692": "https://www.smu.ca/",
-"ca-O19073475522": "https://concordia.ab.ca/",
-"ca-O19091528512": "https://umanitoba.ca/",
-"ca-O19091820452": "http://www.nscc.ca/",
-"ca-O19092022262": "https://www.macewan.ca/",
-"ca-O19092373272": "https://www.athabascau.ca",
-"ca-O19126670302": "http://www.ustboniface.ca/",
-"ca-O19147986012": "https://uwinnipeg.ca",
-"ca-O19201282282": "http://public.assiniboine.net/",
-"ca-O19201298932": "https://www.brandonu.ca/",
-"ca-O19209939282": "https://www.dal.ca/",
-"ca-O19220071452": "http://upei.ca/",
-"ca-O19220082122": "http://www.hollandcollege.com",
-"ca-O19257171832": "https://www.ualberta.ca",
-"ca-O19273769422": "http://bowvalleycollege.ca/",
-"ca-O19273782872": "http://www.stmu.ca",
-"ca-O19273922302": "https://mta.ca/",
-"ca-O19279717512": "https://www.vcc.ca/",
-"ca-O19280078102": "https://www.capilanou.ca/",
-"ca-O19280533442": "https://www.uvic.ca/",
-"ca-O19283850612": "https://www.georgebrown.ca/",
-"ca-O19283880122": "http://www.ucn.ca/",
-"ca-O19283886532": "http://keyano.ca/",
-"ca-O19283889692": "https://www.unbc.ca/",
-"ca-O19301182602": "https://www.nic.bc.ca/",
-"ca-O19301947442": "http://www.msvu.ca/",
-"ca-O19303189722": "http://www.flemingc.on.ca/",
-"ca-O19303916042": "https://stmikes.utoronto.ca/",
-"ca-O19304259382": "https://laurentian.ca/",
-"ca-O19305293332": "https://www.lambtoncollege.ca/",
-"ca-O19305391192": "https://www.uoguelph.ca/",
-"ca-O19305471522": "http://grebel.ca/",
-"ca-O19305836302": "https://www.rrc.ca/",
-"ca-O19315830082": "http://www.northernc.on.ca",
-"ca-O19315945002": "https://ontariotechu.ca/",
-"ca-O19319074622": "https://langara.ca/",
-"ca-O19330128542": "https://www.bcit.ca/",
-"ca-O19330231062": "https://www.ubc.ca/",
-"ca-O19330635812": "https://www.royalroads.ca/",
-"ca-O19332573852": "https://huronatwestern.ca/",
-"ca-O19332687812": "https://carleton.ca/",
-"ca-O19332746152": "https://www.utoronto.ca/",
-"ca-O19332845222": "http://www.stlawrencecollege.ca/",
-"ca-O19332928222": "http://www.ocadu.ca",
-"ca-O19348462392": "http://www.auroracollege.nt.ca",
-"ca-O19348776942": "http://kingswood.edu",
-"ca-O19348802512": "https://www.unb.ca/",
-"ca-O19350676872": "https://www.kpu.ca/",
-"ca-O19358946722": "https://www.uwindsor.ca/",
-"ca-O19358971022": "http://www.algonquincollege.com/",
-"ca-O19359010995": "https://www.ubishops.ca/",
-"ca-O19359011007": "https://www.concordia.ca/",
-"ca-O19359011020": "https://www.ulaval.ca/",
-"ca-O19359011033": "https://www.mcgill.ca/",
-"ca-O19359011045": "https://www.umontreal.ca/",
-"ca-O19359011058": "https://www.hec.ca",
-"ca-O19359011070": "https://www.polymtl.ca/",
-"ca-O19359011083": "https://www.usherbrooke.ca",
-"ca-O19359011109": "http://www.uqat.ca",
-"ca-O19359011122": "http://www.uqac.ca/",
-"ca-O19359011134": "https://uqam.ca/",
-"ca-O19359011159": "http://www.uqar.ca",
-"ca-O19359011172": "https://www.uqtr.ca/",
-"ca-O19359011185": "https://inrs.ca/",
-"ca-O19359011197": "http://www.enap.ca/",
-"ca-O19359011572": "http://www.loyalistcollege.com",
-"ca-O19359201210": "https://www.etsmtl.ca/",
-"ca-O19359201318": "http://www.cegepat.qc.ca/",
-"ca-O19359201331": "http://www.collegeahuntsic.qc.ca",
-"ca-O19359201344": "http://www.collegealma.ca/",
-"ca-O19359201356": "http://www.claurendeau.qc.ca/",
-"ca-O19359201369": "http://www.cegep-baie-comeau.qc.ca/",
-"ca-O19359201381": "https://www.cegepba.qc.ca",
-"ca-O19359201394": "https://www.bdeb.qc.ca/",
-"ca-O19359201407": "http://admin.crc-sher.qc.ca/",
-"ca-O19359201420": "https://cchic.ca/",
-"ca-O19359201433": "http://www.dawsoncollege.qc.ca",
-"ca-O19359201445": "https://www.cegepdrummond.ca/",
-"ca-O19359201458": "https://www.cegepmontpetit.ca/",
-"ca-O19359201485": "https://www.cegep-ste-foy.qc.ca",
-"ca-O19359201499": "http://cegepgarneau.ca",
-"ca-O19359201512": "http://www.cegepgim.ca/",
-"ca-O19359201525": "http://www.cgodin.qc.ca/",
-"ca-O19359201538": "http://www.cegepgranby.qc.ca",
-"ca-O19359201551": "https://www.cegep-heritage.qc.ca/",
-"ca-O19359201564": "http://www.cegepsth.qc.ca/",
-"ca-O19359201577": "http://www.cstjean.qc.ca/",
-"ca-O19359201588": "http://www.cstj.qc.ca/",
-"ca-O19359201601": "https://www.johnabbott.qc.ca",
-"ca-O19359201614": "https://www.cegepjonquiere.ca/",
-"ca-O19359201627": "https://cegep-lanaudiere.qc.ca/",
-"ca-O19359201640": "http://www.cegeplapocatiere.qc.ca",
-"ca-O19359201653": "https://www.cegepsl.qc.ca/",
-"ca-O19359201666": "https://cegeplevis.ca/",
-"ca-O19359201678": "http://www.climoilou.qc.ca/",
-"ca-O19359201692": "http://www.clg.qc.ca",
-"ca-O19359201705": "http://www.cmaisonneuve.qc.ca/",
-"ca-O19359201717": "http://www.collegemv.qc.ca",
-"ca-O19359201731": "http://www.cegep-matane.qc.ca/",
-"ca-O19359201744": "http://www.cmontmorency.qc.ca/",
-"ca-O19359201757": "https://cegepoutaouais.qc.ca/",
-"ca-O19359201769": "http://www.cegep-rimouski.qc.ca/",
-"ca-O19359201780": "http://www.cegeprdl.ca",
-"ca-O19359201793": "http://www.crosemont.qc.ca/",
-"ca-O19359201806": "http://www.cegep-sept-iles.qc.ca",
-"ca-O19359201819": "https://cegepshawinigan.ca",
-"ca-O19359201832": "https://cegepsherbrooke.qc.ca",
-"ca-O19359201845": "https://www.cegepst.qc.ca/",
-"ca-O19359201858": "http://www.cegepthetford.ca/",
-"ca-O19359201871": "http://www.cegeptr.qc.ca/",
-"ca-O19359201897": "https://www.vaniercollege.qc.ca/",
-"ca-O19359201910": "http://www.cgpvicto.qc.ca/",
-"ca-O19359201923": "https://www.cvm.qc.ca/",
-"ca-O19360973702": "https://www.douglascollege.ca/",
-"ca-O19360977332": "https://cnc.bc.ca",
-"ca-O19360990072": "https://www.selkirk.ca/",
-"ca-O19361039982": "https://www.fanshawec.ca/",
-"ca-O19361081012": "http://www.durhamcollege.ca/",
-"ca-O19361109242": "https://www.yorku.ca",
-"ca-O19361235542": "https://camosun.ca/",
-"ca-O19361259712": "https://www.ecuad.ca",
-"ca-O19375892122": "https://www.uwo.ca/",
-"ca-O19376023352": "https://queensu.ca/",
-"ca-O19376045902": "http://www.mohawkcollege.ca",
-"ca-O19376158572": "https://www.conestogac.on.ca/",
-"ca-O19376872842": "http://www.kingsu.ca/",
-"ca-O19376943122": "https://www.humber.ca/",
-"ca-O19376986752": "http://www.confederationc.on.ca",
-"ca-O19377233362": "https://cotr.bc.ca",
-"ca-O19385946782": "http://www.sheridancollege.ca/",
-"ca-O19390898172": "http://www.cauc.ca/",
-"ca-O19391056654": "https://www.nwpolytech.ca",
-"ca-O19391056756": "http://www.lethbridgecollege.ca/",
-"ca-O19391056848": "http://www.northernlakescollege.ca/",
-"ca-O19391056880": "https://rdpolytech.ca/",
-"ca-O19391275763": "http://www.crandallu.ca/",
-"ca-O19391276070": "http://www.mcft.ca",
-"ca-O19391556333": "http://www.nbccd.ca/",
-"ca-O19391556376": "https://stu.ca/",
-"ca-O19391556439": "http://ccnb.ca",
-"ca-O19391556532": "http://www.umoncton.ca/",
-"ca-O19391556654": "http://ccnb.ca",
-"ca-O19391556726": "https://www.usainteanne.ca/",
-"ca-O19391556768": "https://www.ukings.ca/",
-"ca-O19391556792": "http://www.acadiau.ca",
-"ca-O19391556824": "https://www.cbu.ca/",
-"ca-O19391556899": "http://www.stfx.ca/",
-"ca-O19391828428": "https://mitt.ca",
-"ca-O19394569014": "https://brocku.ca",
-"ca-O19394699409": "http://www.cambriancollege.ca",
-"ca-O19394700003": "http://www.centennialcollege.ca/",
-"ca-O19394941140": "https://www.jibc.ca/",
-"ca-O19395083703": "http://www.stclaircollege.ca",
-"ca-O19395164223": "https://trentu.ca",
-"ca-O19395281561": "http://www.uwaterloo.ca/renison",
-"ca-O19395299444": "https://www.nlc.bc.ca/",
-"ca-O19395299488": "http://www.ouc.bc.ca/",
-"ca-O19395299610": "https://www.tru.ca/",
-"ca-O19395299642": "https://www.ufv.ca/",
-"ca-O19395299688": "https://www.viu.ca",
-"ca-O19395422135": "http://www.collegelacite.ca/",
-"ca-O19395422197": "http://www.algomau.ca/",
-"ca-O19395535239": "https://www.canadorecollege.ca/",
-"ca-O19395535729": "https://www.mcmaster.ca/",
-"ca-O19395535971": "http://www.nipissingu.ca/",
-"ca-O19395536013": "https://www.senecapolytechnic.ca",
-"ca-O19395677361": "http://GeorgianC.on.ca",
-"ca-O19395677373": "https://michener.ca",
-"ca-O19395677651": "https://www.torontomu.ca/",
-"ca-O19395677683": "http://www.saultcollege.ca",
-"ca-O19395677925": "https://uhearst.ca/",
-"ca-O19395678039": "https://www.collegeboreal.ca",
-"ca-O19396019447": "http://www.lakeheadu.ca/",
-"ca-O19396019469": "http://www.niagaracollege.ca/content/",
-"ca-O19397188593": "https://www.uottawa.ca/fr",
-"ca-O19425521569": "https://suncrestcollege.ca",
-"ca-O19425521849": "http://www.saskpolytech.ca/",
-"ca-O19425660270": "https://www.uregina.ca",
-"ca-O19425660421": "https://www.usask.ca",
-"ca-O19440995346": "http://www.mun.ca/",
-"ca-O19441088976": "http://www.cna.nl.ca",
-"ca-O19441168228": "http://www.acadiau.ca",
-"ca-O19604209351": "http://www.yukoncollege.yk.ca/",
-"ca-O19993856974": "https://www.rmc-cmr.ca/en",
-"ca-O19994256968": "https://www.cfc.forces.gc.ca/",
-"ca-O211893245447": "https://www.trinity.utoronto.ca/",
-"ca-O214383061827": "http://www.greatplainscollege.ca/",
-"ca-O265527598312": "https://www.northwestcollege.ca",
-"ca-O287430643972": "https://www.unfc.ca"
-}
-#==EDU:FILE scripts/catalogue/web-courses.mjs
 #!/usr/bin/env node
 /**
  * Collects courses for Canada, New Zealand and Europe from the institutions' own websites, for the
@@ -763,3 +390,444 @@ export const PART_TIME = /^(?!.*full[- ]time).*(\bpart[- ]time\b|\(DL\)|\bdistan
 const stripTags = (html) =>
   decode(
     html
+      .replace(/<(script|style|noscript|svg|template|nav|footer|header)[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+
+function meta(html, prop) {
+  const m =
+    html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=["']([^"']*)["']`, "i")) ||
+    html.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${prop}["']`, "i"));
+  return m ? decode(m[1]) : "";
+}
+
+function jsonLdCourse(html) {
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data;
+    try {
+      data = JSON.parse(m[1].trim());
+    } catch {
+      continue;
+    }
+    const stack = [data];
+    while (stack.length) {
+      const x = stack.pop();
+      if (!x || typeof x !== "object") continue;
+      if (Array.isArray(x)) {
+        stack.push(...x);
+        continue;
+      }
+      const t = [].concat(x["@type"] || []).join(" ");
+      if (/Course|EducationalOccupationalProgram/i.test(t) && typeof x.name === "string") return x;
+      if (x["@graph"]) stack.push(x["@graph"]);
+    }
+  }
+  return null;
+}
+
+const SITE_WORDS = /universit|college|polytechnic|institute|hochschule|école|ecole|school of|faculty|^study\b|^studies\b|^programmes?$|^programs?$|^courses?$|course finder|program finder|\.ca\b|\.nz\b|\.de\b|\.edu\b|^[A-Z]{2,6}$/i;
+
+export function cleanTitle(raw) {
+  let t = decode(String(raw || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  const parts = t.split(/\s+[|–—]\s+|\s+-\s+|\s+::\s+|\s+»\s+/).map((s) => s.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    // "Informatics - Master of Science (M.Sc.) - TUM" -> "Informatics (Master of Science)"
+    const both = parts.find((x) => credential(x) && hasSubject(x) && !SITE_WORDS.test(subjectOf(x)));
+    const credOnly = parts.find((x) => credential(x) && !hasSubject(x));
+    const subj = parts.find((x) => !credential(x) && !SITE_WORDS.test(x));
+    t = both || (credOnly && subj ? `${subj} (${credOnly.replace(/\s*\([^)]*\)/g, "").trim()})` : "") || subj || parts[0];
+  }
+  const commas = t.split(/,\s+/);
+  if (commas.length > 2 && commas.slice(1).some((x) => SITE_WORDS.test(x) || /school|programmes|faculty|department/i.test(x))) t = commas[0];
+  return t
+    .replace(/\(?\b(20\d\d([/-]\d{2,4})?|fall|winter|spring|september|january|february|october)\s*(entry|start|intake|admission)\)?/gi, " ")
+    .replace(/\b(program|programme|course) (details|overview|information)\b\s*:?/gi, " ")
+    .replace(/(\S)\((?=[A-Z])/g, "$1 (")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\b(\w+) \1\b/g, "$1")
+    .replace(/\s*\/\s*overview$/i, "")
+    .replace(/\s+(at a glance|overview|program overview|programme overview)$/i, "")
+    .replace(/^\W+|[\s,:;–-]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const CURRENCIES = [
+  ["EUR", /€\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})(?:[.,]\d\d)?|(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})(?:[.,]\d\d)?\s?(?:€|EUR\b|euros?\b)|EUR\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})/gi],
+  ["CHF", /CHF\s?(\d{1,3}(?:[.,'\s]\d{3})+|\d{3,6})|(\d{1,3}(?:[.,'\s]\d{3})+|\d{3,6})\s?CHF\b/gi],
+  ["SEK", /SEK\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})|(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})\s?(?:SEK\b|kr\b|kronor\b)/gi],
+  ["NOK", /NOK\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})|(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})\s?NOK\b/gi],
+  ["DKK", /DKK\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})|(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})\s?DKK\b/gi],
+  ["PLN", /PLN\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})|(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})\s?(?:PLN\b|zł)/gi],
+  ["CZK", /CZK\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})|(\d{1,3}(?:[.,\s]\d{3})+|\d{4,7})\s?(?:CZK\b|Kč)/gi],
+  ["HUF", /HUF\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{5,8})|(\d{1,3}(?:[.,\s]\d{3})+|\d{5,8})\s?(?:HUF\b|Ft\b)/gi],
+  ["RON", /RON\s?(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})|(\d{1,3}(?:[.,\s]\d{3})+|\d{3,6})\s?(?:RON\b|lei\b)/gi],
+];
+const DOLLARS = /(?:C\$|CA\$|CAD\s?|NZ\$|NZD\s?|\$)\s?(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.\d\d)?(?:\s?(?:CAD|NZD))?/g;
+
+const PROFILE = {
+  canada: {
+    intl: /international|non-canadian|visa students?|study permit|out-of-country|foreign/i,
+    label: /international|non-canadian|visa students?|study permit|out-of-country|foreign|domestic|canadian (students|citizens)|citizens|permanent residents?|ontario|quebec|out-of-province|in-province|residents?/gi,
+    min: 7000,
+    max: 95000,
+  },
+  "new-zealand": {
+    intl: /international|overseas|foreign/i,
+    label: /international|overseas|foreign|domestic|new zealand (citizens|residents|students)|nz (citizens|residents)|australian|residents?/gi,
+    min: 9000,
+    max: 95000,
+  },
+  europe: {
+    intl: /non-eu|non-eea|non-european|third[- ]countr|outside (?:the )?(?:eu|eea|europe)|international|from outside|non eu|non eea|overseas/i,
+    label: /non-eu|non-eea|non-european|third[- ]countr|outside (?:the )?(?:eu|eea|europe)|international|from outside|non eu|non eea|overseas|eu\/eea|eu\b|eea\b|european|domestic|national|swiss|nordic/gi,
+    min: { EUR: 500, CHF: 500, SEK: 50000, NOK: 50000, DKK: 30000, PLN: 3000, CZK: 30000, HUF: 500000, RON: 3000 },
+    max: { EUR: 60000, CHF: 80000, SEK: 600000, NOK: 600000, DKK: 450000, PLN: 120000, CZK: 1000000, HUF: 15000000, RON: 120000 },
+  },
+};
+
+const toNumber = (s) => {
+  const digits = String(s).replace(/[\s'.,]/g, "");
+  return Number(digits);
+};
+
+/** The international tuition fee for a year, in the page's currency: [amount, currency] or null */
+export function fees(text, country) {
+  const prof = PROFILE[country];
+  const out = [];
+  const patterns = country === "europe" ? CURRENCIES : [["", DOLLARS]];
+  for (const [cur, re] of patterns) {
+    for (const f of text.matchAll(re)) {
+      const raw = f[1] || f[2] || f[3];
+      if (!raw) continue;
+      let v = toNumber(raw);
+      const min = typeof prof.min === "object" ? prof.min[cur] : prof.min;
+      const max = typeof prof.max === "object" ? prof.max[cur] : prof.max;
+      const before = text.slice(Math.max(0, f.index - 110), f.index);
+      const labels = [...before.matchAll(prof.label)];
+      if (!labels.length || !prof.intl.test(labels[labels.length - 1][0])) continue;
+      const near = text.slice(Math.max(0, f.index - 60), f.index);
+      const after = text.slice(f.index + f[0].length, f.index + f[0].length + 40);
+      if (/scholarship|discount|bursary|deposit|award|save|reduction|worth|living|maintenance|application fee|registration|semester contribution|semester fee|student union|insurance|housing|accommodation|up to|minimum|funds|blocked account/i.test(near)) continue;
+      if (/^\s*(per (month|module|credit|course|unit|hour)|a month|monthly|\/month|per 1?\d* ?credits|deposit|off\b|discount|application)/i.test(after)) continue;
+      const unit = `${near.slice(-40)} ${after}`;
+      if (/total|whole (programme|program|course)|entire|full (programme|program|course)|program cost|programme cost/i.test(unit)) continue;
+      if (/^\W{0,3}(per|a|each|\/)\s?(semester|term)\b/i.test(after) || /(per|each) (semester|term)\W{0,4}$/i.test(near)) v *= 2;
+      else if (!/^\W{0,3}(per|a|each|\/)\s?(year|annum|academic year|annual)|^\W{0,3}(annually|yearly)|annual|per year|a year|per annum|yearly|each year|per academic year/i.test(unit)) continue;
+      if (v < min || v > max) continue;
+      out.push([v, cur]);
+    }
+  }
+  if (!out.length) return null;
+  return out.sort((a, b) => b[0] - a[0])[0];
+}
+
+export function months(text) {
+  const t = text.slice(0, 80_000);
+  let m = t.match(/\b(60|90|120|180|210|240|300|360)\s*(?:ECTS|ECTS credits|credits \(ECTS\)|study points|credit points)/i);
+  if (m) return (Number(m[1]) / 60) * 12;
+  m = t.match(/(\d{1,2})\s*months?\s*(?:\(|,|–|-)?\s*full[- ]?time/i) || t.match(/full[- ]?time[^.$€]{0,40}?(\d{1,2})\s*months?/i);
+  if (m && Number(m[1]) >= 6 && Number(m[1]) <= 60) return Number(m[1]);
+  m = t.match(/\b(one|two|three|four|five|1|2|3|4|5|1\.5)\s*-?\s*years?\b(?:\s*(?:\(|,|–|-)?\s*(?:full[- ]?time|program|programme|degree|of study|duration))?/i);
+  const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+  if (m && /duration|length|program|programme|full[- ]?time|study|years? (full|degree)/i.test(t.slice(Math.max(0, m.index - 60), m.index + m[0].length + 20))) {
+    const y = words[m[1].toLowerCase()] ?? Number(m[1]);
+    if (y >= 1 && y <= 5) return Math.round(y * 12);
+  }
+  m = t.match(/\b(two|three|four|2|3|4|6|8)\s*semesters?\b/i);
+  if (m) {
+    const s = { two: 2, three: 3, four: 4 }[m[1].toLowerCase()] ?? Number(m[1]);
+    if (s >= 2 && s <= 8) return s * 6;
+  }
+  return 0;
+}
+
+function pageLanguage(html) {
+  const m = html.slice(0, 5000).match(/<html[^>]*\slang=["']?([a-z]{2})/i);
+  if (m) return m[1].toLowerCase();
+  const og = meta(html, "og:locale");
+  return og ? og.slice(0, 2).toLowerCase() : "";
+}
+
+/**
+ * -> [title, level, months, fee, url, currency?] or null when the page isn't a full-time programme page.
+ * `place` is the European country (for its default language).
+ */
+export function readCourse(html, url, country, place = "") {
+  if (country === "europe") {
+    const lang = pageLanguage(html);
+    if (lang ? lang !== "en" : !ENGLISH_DEFAULT.has(place) && !ENGLISH_PATH.test(new URL(url).pathname)) return null;
+  }
+  const ld = jsonLdCourse(html);
+  const h1 = (html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || "";
+  const titleTag = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+  const options = [ld?.name, h1, meta(html, "og:title"), titleTag].map(cleanTitle).filter((t) => t.length >= 3 && t.length <= 140);
+  if (!options.length) return null;
+  let title = options.find((t) => credential(t) && hasSubject(t)) || options.find((t) => credential(t)) || options[0];
+  let cred = credential(title);
+  // the award alone ("Master's programme"): put the subject from the heading in front of it
+  if (cred && !hasSubject(title)) {
+    const subj = options.find((t) => !credential(t) && hasSubject(t));
+    if (!subj) return null;
+    title = `${subj} (${title.replace(/\s*\([^)]*\)/g, "").trim()})`;
+  }
+  const text = stripTags(html);
+  if (!cred) {
+    // the credential in the page itself: "Credential: Ontario College Diploma", "Degree: Master of Science"
+    const at = Math.max(0, text.indexOf(cleanTitle(h1).slice(0, 30)));
+    const top = text.slice(at, at + 3500);
+    const line = top.match(/(?:credential|award|degree|qualification|program type|programme type|type of (?:degree|programme|program)|level)\s*:?\s*([^.;|]{4,90})/i);
+    cred = (line && credential(line[1])) || null;
+    // college programme pages name their credential in the text: "Ontario College Advanced Diploma"
+    if (!cred) {
+      const named = top.match(/\b(Ontario College (?:Graduate Certificate|Advanced Diploma|Diploma|Certificate)|Graduate Certificate|Post-?graduate (?:Certificate|Diploma)|Post-?degree Diploma|Advanced Diploma|New Zealand Diploma in [A-Z][\w ]{2,40}|Graduate Diploma in [A-Z][\w ]{2,40}|Postgraduate Diploma in [A-Z][\w ]{2,40})\b/);
+      if (named) cred = credential(named[1]);
+    }
+    if (!cred) {
+      const c = credential(options.join(" "));
+      if (c) cred = c;
+    }
+    if (!cred) return null;
+    if (!new RegExp(cred.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(title)) title = `${title} (${cred.label})`;
+  }
+  if (cred.level === "doctorate") return null;
+  if (SIGNALS.filter((re) => re.test(text)).length < 3) return null;
+  if (ONLINE.test(title) || ONLINE.test(new URL(url).pathname.replace(/[-_/]/g, " "))) return null;
+  if (PART_TIME.test(title)) return null;
+  const subject = subjectOf(title);
+  if (!/[a-z]{3}/i.test(subject)) return null;
+  if (NOT_A_PROGRAMME.test(title)) return null;
+  if (/^(courses?|degrees?|programmes?|programs?|study|studies|postgraduate|undergraduate|graduate|masters?|bachelors?|diplomas?|our|all|find|explore|apply)\b/i.test(subject)) return null;
+  // a person's profile page: "Jane Smith (MSc Data Science)", "Jane Smith, alumna MSc …"
+  if (/^[A-Z][a-z'-]+(?: [A-Z][a-z'-]+){1,3}(,| \((?:MA|MSc|MBA|BSc|BA)\b)/.test(title) || /\balumn(us|a|i|ae)\b/i.test(title)) return null;
+  // a school, faculty or list page, not a programme
+  if (/^(school|faculty|department|centre|center|division|college|institute) of\b|^new (programs|programmes)\b|\bdiploma to\b/i.test(title)) return null;
+  // a list of programmes, not one
+  if (/\b(master'?s|bachelor'?s|graduate|undergraduate) (programmes|programs|degrees|courses)\b|\b(programmes|programs|degrees) in\b/i.test(title)) return null;
+  title = title.replace(/\b[A-Z]{4,}(?:\s+(?:AND|OF|IN|WITH|FOR|THE|[A-Z]{2,}))*\b/g, (w) =>
+    w
+      .split(/\s+/)
+      .map((x) => (/^(AND|OF|IN|WITH|FOR|THE)$/.test(x) ? x.toLowerCase() : /^(MBA|LLM|LLB|MSC|BSC|MENG|BENG|BBA|MPH|AI|IT|HR|ICT|STEM)$/.test(x) ? x : x[0] + x.slice(1).toLowerCase()))
+      .join(" "),
+  );
+  const fee = fees(text, country);
+  const row = [title.slice(0, 140), cred.level, months(text), fee ? fee[0] : 0, url];
+  if (fee && fee[1] && fee[1] !== "EUR" && country === "europe") row.push(fee[1]);
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// One institution
+// ---------------------------------------------------------------------------
+
+const baseDomain = (host) => {
+  const parts = host.toLowerCase().replace(/^www\./, "").split(".");
+  return parts.slice(/\.(ac|co|org|edu|gov)\.[a-z]{2}$/.test(host) ? -3 : -2).join(".");
+};
+const sameSite = (host, base) => {
+  const h = host.toLowerCase();
+  return h === base || h.endsWith(`.${base}`);
+};
+
+async function crawl(u) {
+  const started = Date.now();
+  const europe = u.c === "europe";
+  let origin;
+  try {
+    origin = new URL(u.w).origin;
+  } catch {
+    return { note: "no website" };
+  }
+  try {
+    const home = await get(origin + "/");
+    if (home?.url) origin = new URL(home.url).origin;
+  } catch (e) {
+    if (e instanceof Blocked) return { note: e.message };
+    return { note: `home page: ${String(e.message).slice(0, 80)}` };
+  }
+  const host = new URL(origin).host;
+  const base = baseDomain(host);
+  const h = await hostState(host, "https:");
+  if (h.blocked) return { note: `blocked: ${h.blocked}` };
+  const sites = [origin];
+  for (const sub of ["programs", "programmes", "courses", "study", "admissions", "www"]) {
+    const other = `${sub}.${base}`;
+    if (other === host || (sub === "www" && host.startsWith("www."))) continue;
+    try {
+      const o = await hostState(other, "https:");
+      if (!o.blocked && (o.robots.sitemaps.length || o.robots.rules.length)) sites.push(`https://${other}`);
+    } catch {
+      /* no such host */
+    }
+  }
+  let urls = [];
+  let files = 0;
+  for (const site of sites) {
+    const st = hosts.get(new URL(site).host);
+    try {
+      const r = await sitemapUrls(site, st.robots);
+      urls.push(...r.urls);
+      files += r.files;
+    } catch (e) {
+      if (site === origin) return { note: e.message };
+    }
+  }
+  urls = urls.filter((x) => {
+    try {
+      return sameSite(new URL(x).host, base);
+    } catch {
+      return false;
+    }
+  });
+  let cands = urls.map((x) => [x, candidateScore(x, europe)]).filter(([, s]) => s > 0);
+  let via = "sitemap";
+  if (cands.length < 30) {
+    via = cands.length ? "sitemap+links" : "links";
+    const starts = europe && !ENGLISH_DEFAULT.has(u.r) ? [...sites, `${origin}/en/`, `${origin}/en`] : sites;
+    const links = await linkUrls(starts, base, europe).catch((e) => (e instanceof Blocked ? [] : []));
+    cands = [...new Set([...cands.map(([x]) => x), ...links])].map((x) => [x, candidateScore(x, europe)]).filter(([, s]) => s > 0);
+  }
+  const byKey = new Map();
+  for (const [x, s] of cands) {
+    const key = x
+      .toLowerCase()
+      .replace(/^http:/, "https:")
+      .replace(/\/+$/, "")
+      .replace(/(^|[/_-])20\d\d([/_-]\d{2,4})?(?=[/_-]|$)/g, "$1");
+    const prev = byKey.get(key);
+    if (!prev || x > prev[0]) byKey.set(key, [x.replace(/^http:/, "https:"), s + (europe && ENGLISH_PATH.test(new URL(x).pathname) ? 0.5 : 0)]);
+  }
+  cands = [...byKey.values()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length);
+  if (cands.filter(([, sc]) => sc >= 2).length >= 40) cands = cands.filter(([, sc]) => sc >= 2);
+  // spread the reads over the site's sections, so one section full of look-alike pages can't use them all
+  const perSection = new Map();
+  const spread = [];
+  const later = [];
+  for (const c of cands) {
+    const segs = new URL(c[0]).pathname.split("/").filter(Boolean);
+    const section = segs.slice(0, Math.max(1, segs.length - 1)).join("/");
+    const n = perSection.get(section) || 0;
+    perSection.set(section, n + 1);
+    (n < 25 ? spread : later).push(c);
+  }
+  cands = [...spread, ...later];
+  cands = cands.slice(0, MAX_PAGES);
+  const courses = [];
+  const seen = new Set();
+  let pages = 0;
+  let misses = 0;
+  for (const [x] of cands) {
+    if (Date.now() > DEADLINE) break;
+    // many pages read and almost nothing found: this site's addresses don't name courses
+    if (pages >= 90 && courses.length <= 1 && misses >= 85) break;
+    let r;
+    try {
+      r = await get(x);
+    } catch (e) {
+      if (e instanceof Blocked) break;
+      continue;
+    }
+    if (!r || r.status !== 200 || !/html/i.test(r.type)) continue;
+    pages++;
+    let c = null;
+    try {
+      c = readCourse(r.text, r.url, u.c, u.r);
+    } catch {
+      c = null;
+    }
+    if (process.env.DEBUG) log(`  ${c ? "yes" : "no "} ${r.url} ${c ? c.slice(0, 4).join(" | ") : ""}`);
+    if (!c) {
+      misses++;
+      continue;
+    }
+    const key = `${c[0]}|${c[1]}`.toLowerCase().replace(/[^a-z0-9|]/g, "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    courses.push(c);
+  }
+  return { site: origin, via, sitemaps: files, candidates: cands.length, pages, courses, seconds: Math.round((Date.now() - started) / 1000) };
+}
+
+// ---------------------------------------------------------------------------
+// Run
+// ---------------------------------------------------------------------------
+
+const isMain = import.meta.url === `file://${process.argv[1]}`;
+if (isMain) {
+  const shardName = process.argv[2] || "";
+  const filter = (process.argv[3] || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+  let shard = SHARDS[shardName];
+  if (!shard && shardName.startsWith("europe:")) shard = { country: "europe", places: shardName.slice(7).split(",") };
+  if (!shard) {
+    console.error(`Usage: web-courses.mjs <${Object.keys(SHARDS).join(" | ")} | europe:Country>`);
+    process.exit(2);
+  }
+  const all = JSON.parse(readFileSync(path.join(OUT, "universities.json"), "utf8")).items;
+  const caSites = shard.country === "canada" ? JSON.parse(readFileSync(path.resolve("scripts/catalogue/ca-websites.json"), "utf8")) : {};
+  let list = all
+    .filter((u) => u.c === shard.country && (!shard.places || shard.places.includes(u.r)))
+    .map((u) => (u.c === "canada" ? { ...u, w: caSites[u.i] || "" } : u))
+    .filter((u) => u.w)
+    .filter((u) => !filter.length || filter.some((f) => u.n.toLowerCase().includes(f)));
+  // one crawl per website (Canadian campuses share one)
+  const bySite = new Map();
+  for (const u of list) {
+    const key = u.w.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "");
+    if (!bySite.has(key)) bySite.set(key, { ...u, also: [] });
+    else bySite.get(key).also.push(u.i);
+  }
+  list = [...bySite.values()];
+
+  mkdirSync(WEB_OUT, { recursive: true });
+  const files = new Map(); // fileKey -> { previous, result }
+  for (const u of list) {
+    const key = fileKey(u);
+    if (files.has(key)) continue;
+    const file = path.join(WEB, `${key}.json`);
+    const previous = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { universities: {} };
+    files.set(key, { file: path.join(WEB_OUT, `${key}.json`), previous, result: { generatedAt: new Date().toISOString(), universities: { ...previous.universities } } });
+  }
+  // institutions never read come first, then the biggest, then the ones read longest ago
+  const lastRead = (u) => files.get(fileKey(u)).previous.universities[u.i]?.at || "";
+  list.sort((a, b) => (lastRead(a) ? 1 : 0) - (lastRead(b) ? 1 : 0) || (b.k || 0) - (a.k || 0) || lastRead(a).localeCompare(lastRead(b)));
+  log(`${shardName}: ${list.length} institutions; ${MAX_PAGES} pages each at most; ${DELAY} ms between pages; ${CONCURRENCY} at a time`);
+
+  const save = () => {
+    for (const { file, result } of files.values()) {
+      result.total = Object.values(result.universities).reduce((s, x) => s + (x.courses?.length ?? 0), 0);
+      writeFileSync(file, JSON.stringify(result) + "\n");
+    }
+  };
+  let i = 0;
+  let done = 0;
+  const worker = async () => {
+    while (i < list.length && Date.now() < DEADLINE - 60_000) {
+      const u = list[i++];
+      let r;
+      try {
+        r = await crawl(u);
+      } catch (e) {
+        r = { note: String(e.message || e).slice(0, 200) };
+      }
+      const { previous, result } = files.get(fileKey(u));
+      const prev = previous.universities[u.i];
+      const n = r.courses?.length ?? 0;
+      const entry =
+        prev?.courses?.length && n < prev.courses.length * 0.5
+          ? { ...prev, note: `kept previous list (${n} found now${r.note ? `: ${r.note}` : ""})`, checked: result.generatedAt }
+          : { name: u.n, place: u.r || "", site: r.site || u.w, at: result.generatedAt, ...r };
+      result.universities[u.i] = entry;
+      for (const id of u.also) result.universities[id] = { ...entry, sameAs: u.i, courses: [] };
+      log(`${u.n}${u.r && u.c === "europe" ? ` (${u.r})` : ""}: ${n} courses (${r.via ?? "-"}, ${r.candidates ?? 0} candidate pages, ${r.pages ?? 0} read, ${r.seconds ?? 0}s)${r.note ? ` – ${r.note}` : ""}`);
+      if (++done % 20 === 0) save();
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  save();
+  const total = [...files.values()].reduce((s, f) => s + f.result.total, 0);
+  log(`done: ${total} courses in ${files.size} file(s); ${done} of ${list.length} institutions read this run`);
+}

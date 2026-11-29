@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { CheckCircle2, Plus, X } from "lucide-react";
 import { updateAccount, updateStudentDetails, type ProfileState } from "@/app/portal/_actions/profile";
-import { DESTINATIONS, FUNDING, LEVELS, TESTS } from "@/lib/portal/journey";
+import { EUROPE_DESTINATIONS, FUNDING, LEVELS, MAIN_DESTINATIONS, TESTS } from "@/lib/portal/journey";
 import { FormError, SubmitButton } from "./FormBits";
 import { btnGhost, hint, input, label } from "./ui";
 
@@ -138,13 +138,14 @@ export function StudentDetailsForm({ d }: { d: Details }) {
       <fieldset>
         <legend className="mb-2 text-sm font-semibold text-deep">Countries you&apos;re interested in</legend>
         <div className="flex flex-wrap gap-2">
-          {DESTINATIONS.map((c) => (
-            <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-full bg-white px-3.5 py-2 text-sm font-semibold text-deep ring-1 ring-slate/25 has-[:checked]:bg-teal/10 has-[:checked]:ring-2 has-[:checked]:ring-teal">
-              <input type="checkbox" name="countries" value={c.id} defaultChecked={d.preferred_countries.includes(c.id)} className="sr-only" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/flags/${c.flag}.svg`} alt="" className="h-3.5 w-5 rounded-sm object-cover" />
-              {c.name}
-            </label>
+          {MAIN_DESTINATIONS.map((c) => (
+            <CountryChip key={c.id} c={c} checked={d.preferred_countries.includes(c.id)} />
+          ))}
+        </div>
+        <p className="mt-3 mb-2 text-xs font-semibold text-slate">Countries in Europe</p>
+        <div className="flex flex-wrap gap-1.5">
+          {EUROPE_DESTINATIONS.map((c) => (
+            <CountryChip key={c.id} c={c} checked={d.preferred_countries.includes(c.id)} small />
           ))}
         </div>
       </fieldset>
@@ -213,5 +214,18 @@ export function StudentDetailsForm({ d }: { d: Details }) {
         <Saved state={state} />
       </div>
     </form>
+  );
+}
+
+function CountryChip({ c, checked, small = false }: { c: { id: string; name: string; flag: string }; checked: boolean; small?: boolean }) {
+  return (
+    <label
+      className={`flex cursor-pointer items-center gap-2 rounded-full bg-white font-semibold text-deep ring-1 ring-slate/25 has-[:checked]:bg-teal/10 has-[:checked]:ring-2 has-[:checked]:ring-teal ${small ? "px-3 py-1.5 text-xs" : "px-3.5 py-2 text-sm"}`}
+    >
+      <input type="checkbox" name="countries" value={c.id} defaultChecked={checked} className="sr-only" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/flags/${c.flag}.svg`} alt="" className="h-3.5 w-5 rounded-sm object-cover" />
+      {c.name}
+    </label>
   );
 }

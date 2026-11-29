@@ -9,8 +9,10 @@
  *    master's courses from the universities' own websites (uk-masters.mjs, kept in uk-masters.json)
  *  - Australia: CRICOS (Department of Education), CC BY: providers and courses for student-visa holders
  *  - USA: College Scorecard (US Department of Education), public domain: colleges and fields of study
- *  - Canada: IRCC list of designated learning institutions (OGL – Canada): institutions only
- *  - New Zealand and Europe: Wikidata, CC0: universities only
+ *  - Canada: IRCC list of designated learning institutions (OGL – Canada): institutions
+ *  - New Zealand and Europe: Wikidata, CC0: universities
+ *  - Canada, New Zealand and Europe courses: the institutions' own websites (web-courses.mjs, kept in
+ *    data/catalogue/web/*.json), merged here
  *
  * Each source is independent: if one fails, that country keeps its previous data and the
  * failure is recorded in data/catalogue/sources.json.
@@ -878,6 +880,56 @@ await source("uk", ["uk"], true, uk);
 await source("canada", ["canada"], false, canada);
 await source("new-zealand", ["new-zealand"], false, newZealand);
 await source("europe", ["europe"], false, europe);
+
+// ---------------------------------------------------------------------------
+// Canada, New Zealand and Europe: courses read from the institutions' own websites (web-courses.mjs)
+// ---------------------------------------------------------------------------
+
+const WEB_COUNTRIES = ["canada", "new-zealand", "europe"];
+
+/** Euros per unit of the other European currencies, for fees stated in kronor, francs, złoty… */
+async function eurRates() {
+  try {
+    const fx = await getJson("https://api.frankfurter.app/latest?from=EUR&to=CHF,SEK,NOK,DKK,PLN,CZK,HUF,RON,ISK", { headers: { accept: "application/json" } });
+    return Object.fromEntries(Object.entries(fx.rates ?? {}).map(([k, v]) => [k, 1 / v]));
+  } catch {
+    return {};
+  }
+}
+
+function webCourses(rates) {
+  const dir = path.join(OUT, "web");
+  const info = {};
+  for (const country of WEB_COUNTRIES) {
+    const ids = new Set((universities[country] ?? []).map((u) => u.i));
+    const files = existsSync(dir) ? readdirSync(dir).filter((f) => f === `${country}.json` || (country === "europe" && /^europe-.+\.json$/.test(f))) : [];
+    const out = [];
+    let n = 0;
+    for (const f of files) {
+      let data = {};
+      try {
+        data = JSON.parse(readFileSync(path.join(dir, f), "utf8")).universities ?? {};
+      } catch {
+        continue;
+      }
+      for (const [id, x] of Object.entries(data)) {
+        if (!ids.has(id) || !x.courses?.length) continue;
+        n++;
+        for (const [title, level, months, fee, url, cur] of x.courses) {
+          let yearly = fee || 0;
+          if (yearly && cur && cur !== "EUR") yearly = rates[cur] ? Math.round(yearly * rates[cur]) : 0;
+          out.push([id, title, level, subjectFromTitle(title), months || 0, yearly, url || ""]);
+        }
+      }
+    }
+    if (out.length) courses[country] = out;
+    info[country] = { courses: out.length, institutions: n };
+  }
+  return info;
+}
+
+report.sources.web = { ok: true, ...webCourses(await eurRates()) };
+log("web", JSON.stringify(report.sources.web));
 
 // Rupees per unit of each currency, for "about ₹X lakh a year" (European Central Bank rates via Frankfurter)
 const INR_FALLBACK = { USD: 88, GBP: 117, AUD: 58, CAD: 63, EUR: 102, NZD: 51 };

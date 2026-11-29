@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Loader2, PencilLine, Search, X } from "lucide-react";
 import { hint, input, label } from "@/components/portal/ui";
+import { EUROPE_AZ, europeCountry } from "@/lib/destinations";
 
 export type CountryOption = { id: string; name: string; flag: string };
 export type PickedUniversity = { id: string; name: string; place?: string } | null;
@@ -11,9 +12,11 @@ type Option = { id: string; name: string; country: string; place: string; course
 /**
  * Country, university, course and intake fields, shared by the apply form and the portal.
  * The university is picked from the open-data catalogue, or typed in when it isn't listed.
- * Sends: country, university_ref (catalogue id, or empty), university (typed name), course, intake.
+ * Sends: country, europe_country (when the country is Europe), university_ref (catalogue id, or empty),
+ * university (typed name), course, intake.
  * `fixedCountry`: the country is chosen elsewhere in the form (no country field here; remount with a
- * new key when it changes). `optional`: the university may be left empty.
+ * new key when it changes; `fixedEurope` is then the European country chosen there).
+ * `optional`: the university may be left empty.
  */
 export function UniversityFields({
   countries,
@@ -25,6 +28,8 @@ export function UniversityFields({
   initialIntake = "",
   errorField,
   fixedCountry,
+  fixedEurope,
+  initialEurope = "",
   optional = false,
   showIntake = true,
 }: {
@@ -37,11 +42,16 @@ export function UniversityFields({
   initialIntake?: string;
   errorField?: string;
   fixedCountry?: string;
+  fixedEurope?: string;
+  initialEurope?: string;
   optional?: boolean;
   showIntake?: boolean;
 }) {
   const [chosen, setCountry] = useState(initialCountry);
+  const [europeChosen, setEurope] = useState(initialEurope);
   const country = fixedCountry ?? chosen;
+  const europe = country === "europe" ? (fixedCountry !== undefined ? (fixedEurope ?? "") : europeChosen) : "";
+  const place = europeCountry(europe)?.name ?? "";
   const [picked, setPicked] = useState<PickedUniversity>(initialUniversity);
   const [typing, setTyping] = useState(!initialUniversity && !!initialTyped);
   const ids = useId();
@@ -78,6 +88,30 @@ export function UniversityFields({
               ))}
             </select>
           </span>
+        </label>
+      )}
+
+      {fixedCountry === undefined && country === "europe" && (
+        <label className={label}>
+          Which country in Europe?
+          <select
+            name="europe_country"
+            required
+            value={europeChosen}
+            onChange={(e) => {
+              setEurope(e.target.value);
+              setPicked(null);
+            }}
+            aria-invalid={errorField === "europe_country" || undefined}
+            className={input}
+          >
+            <option value="">Choose a country</option>
+            {EUROPE_AZ.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </label>
       )}
 
@@ -122,8 +156,10 @@ export function UniversityFields({
         </div>
       ) : (
         <UniversitySearch
+          key={place}
           optional={optional}
           country={country}
+          place={place}
           invalid={errorField === "university"}
           onPick={(u) => setPicked(u)}
           onNotListed={() => setTyping(true)}
@@ -153,12 +189,14 @@ export function UniversityFields({
 
 function UniversitySearch({
   country,
+  place,
   invalid,
   optional,
   onPick,
   onNotListed,
 }: {
   country: string;
+  place: string;
   invalid?: boolean;
   optional?: boolean;
   onPick: (u: NonNullable<PickedUniversity>) => void;
@@ -179,7 +217,8 @@ function UniversitySearch({
     const t = setTimeout(async () => {
       setBusy(true);
       try {
-        const res = await fetch(`/api/catalogue?kind=universities&country=${encodeURIComponent(country)}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+        const where = `country=${encodeURIComponent(country)}${place ? `&place=${encodeURIComponent(place)}` : ""}`;
+        const res = await fetch(`/api/catalogue?kind=universities&${where}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
         const json = (await res.json()) as { items: Option[] };
         setItems(json.items ?? []);
         setActive(-1);
@@ -193,7 +232,7 @@ function UniversitySearch({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, country]);
+  }, [q, country, place]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => {

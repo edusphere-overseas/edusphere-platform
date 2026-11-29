@@ -9,15 +9,17 @@ import { FormError, Turnstile } from "@/components/portal/FormBits";
 import { btnGhost, btnPrimary, hint, input, label } from "@/components/portal/ui";
 import { applyHref, lakh, LEVELS, levelShort, universityHref } from "@/lib/catalogue-shared";
 import { ENGLISH_TESTS, QUALIFICATIONS, SCORE_SCALES, countryShort } from "@/lib/eligibility";
+import { EUROPE_AZ, europeCountry } from "@/lib/destinations";
 import { consentText } from "@/lib/portal/consent";
 import { UniversityFields, type CountryOption, type PickedUniversity } from "./UniversityFields";
 
 type Mode = "eligibility" | "apply";
-type Initial = { country?: string; level?: string; university?: PickedUniversity; typed?: string; course?: string };
+type Initial = { country?: string; europe?: string; level?: string; university?: PickedUniversity; typed?: string; course?: string };
 
 const STEPS = ["Your plans", "Your education", "Your details"];
 const STEP_OF: Record<string, number> = {
   country: 0,
+  europe_country: 0,
   level: 0,
   university: 0,
   intake: 0,
@@ -65,6 +67,7 @@ export function StudyWizard({
   const form = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(0);
   const [country, setCountry] = useState(initial.country ?? "");
+  const [europe, setEurope] = useState(initial.europe ?? "");
   const [level, setLevel] = useState(initial.level ?? "");
   const [qualification, setQualification] = useState("");
   const [scale, setScale] = useState("percent");
@@ -109,6 +112,7 @@ export function StudyWizard({
     setLocal(null);
     if (s === 0) {
       if (!country) return fail("country", "Please choose a country.");
+      if (country === "europe" && !europe) return fail("europe_country", "Please choose the country in Europe.");
       if (!level) return fail("level", "Please choose what you'd like to study.");
       if (mode === "apply" && !value("university_ref") && value("university").length < 2) return fail("university", "Choose a university from the list, or type its name.");
     }
@@ -173,6 +177,7 @@ export function StudyWizard({
         <EligibilityResultView
           result={elig.result}
           country={country}
+          europe={europe}
           level={level}
           countries={countries}
           intakes={intakes}
@@ -220,6 +225,27 @@ export function StudyWizard({
             ))}
           </div>
 
+          {country === "europe" && (
+            <label className={label}>
+              Which country in Europe?
+              <select
+                name="europe_country"
+                value={europe}
+                onChange={(e) => setEurope(e.target.value)}
+                aria-invalid={errorField === "europe_country" || undefined}
+                className={input}
+              >
+                <option value="">Choose a country</option>
+                {EUROPE_AZ.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <span className={hint}>Many universities in Europe teach in English, and some public universities charge low or no tuition.</span>
+            </label>
+          )}
+
           <div>
             <p className="mb-2.5 text-sm font-semibold text-deep">What would you like to study?</p>
             <div role="radiogroup" aria-label="Study level" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -233,14 +259,15 @@ export function StudyWizard({
           </div>
 
           <UniversityFields
-            key={country}
+            key={`${country}-${europe}`}
             countries={countries}
             intakes={intakes}
             fixedCountry={country}
+            fixedEurope={europe}
             optional={mode === "eligibility"}
             showIntake={false}
-            initialUniversity={country === initial.country ? (initial.university ?? null) : null}
-            initialTyped={country === initial.country ? (initial.typed ?? "") : ""}
+            initialUniversity={country === initial.country && europe === (initial.europe ?? "") ? (initial.university ?? null) : null}
+            initialTyped={country === initial.country && europe === (initial.europe ?? "") ? (initial.typed ?? "") : ""}
             initialCourse={initial.course ?? ""}
             errorField={errorField}
           />
@@ -484,6 +511,7 @@ const VERDICT = {
 function EligibilityResultView({
   result,
   country,
+  europe,
   level,
   countries,
   intakes,
@@ -499,6 +527,7 @@ function EligibilityResultView({
 }: {
   result: NonNullable<NonNullable<EligibilityState>["result"]>;
   country: string;
+  europe: string;
   level: string;
   countries: CountryOption[];
   intakes: string[];
@@ -540,7 +569,7 @@ function EligibilityResultView({
 
   const applyButton = (pick: { id?: string; name?: string }, text: string, primary?: boolean) =>
     portalUser ? (
-      <Link href={applyHref({ university: pick.id || undefined, country, course: course || undefined, level })} className={primary ? btnPrimary : btnGhost}>
+      <Link href={applyHref({ university: pick.id || undefined, country: europe || country, course: course || undefined, level })} className={primary ? btnPrimary : btnGhost}>
         {text}
         <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Link>
@@ -581,7 +610,7 @@ function EligibilityResultView({
       {result.requirements && (
         <div className="rounded-2xl bg-mist p-4 text-sm leading-relaxed text-slate">
           <p className="font-bold text-deep">
-            Typical requirements: {levelShort(level)} in {countryShort(country)}
+            Typical requirements: {levelShort(level)} in {europeCountry(europe)?.name ?? countryShort(country)}
           </p>
           <p className="mt-1.5">{result.requirements.academic}.</p>
           <p className="mt-1">{result.requirements.english}.</p>
@@ -652,7 +681,7 @@ function EligibilityResultView({
         {!portalUser &&
           (choosing ? (
             <div className="grid gap-4 border-t border-deep/8 pt-4">
-              <UniversityFields countries={countries} intakes={intakes} fixedCountry={country} showIntake={false} initialCourse={course} />
+              <UniversityFields countries={countries} intakes={intakes} fixedCountry={country} fixedEurope={europe} showIntake={false} initialCourse={course} />
               <button type="button" disabled={applying} onClick={() => go(null)} className={`${btnPrimary} justify-self-start`}>
                 {applying && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                 Apply to this university

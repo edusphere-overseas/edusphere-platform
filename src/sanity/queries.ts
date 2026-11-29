@@ -11,6 +11,7 @@ export const SITE_QUERY = defineQuery(`{
     companyName, legalName, tagline, description, whatsappNumber, whatsappMessage,
     "contacts": contacts[show != false]${contact},
     "socialLinks": socialLinks[show != false]{ platform, handle, url },
+    instagramPosts,
     heroEyebrow, heroTitleLine1, heroTitleLine2, heroIntro, heroNote,
     "stats": stats[]{ value, label },
     intro,

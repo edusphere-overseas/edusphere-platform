@@ -11,9 +11,11 @@ import {
   SCORE_SCALES,
 } from "@/lib/eligibility";
 import { isIntake } from "@/lib/intakes";
+import { europeCountry } from "@/lib/destinations";
 
 /** The university a student picked (from the catalogue, or typed in), read from a form. */
 export type UniversityChoice = {
+  /** the destination: uk, australia… or a European country (germany…) */
   country: string;
   countryName: string;
   university: string;
@@ -31,6 +33,8 @@ const one = (form: FormData, key: string, max: number) =>
 export async function readUniversityChoice(form: FormData): Promise<{ ok: true; value: UniversityChoice } | { ok: false; error: string; field: string }> {
   const country = one(form, "country", 40);
   if (!isCountry(country)) return { ok: false, error: "Please choose a country.", field: "country" };
+  const eu = country === "europe" ? europeCountry(one(form, "europe_country", 40)) : undefined;
+  if (country === "europe" && !eu) return { ok: false, error: "Please choose the country in Europe.", field: "europe_country" };
   const ref = one(form, "university_ref", 40);
   const typed = one(form, "university", 160);
   const course = one(form, "course", 200);
@@ -41,7 +45,7 @@ export async function readUniversityChoice(form: FormData): Promise<{ ok: true; 
   if (ref) {
     // The name always comes from the catalogue, never from the form
     const u = await getUniversity(ref);
-    if (!u || u.country !== country) return { ok: false, error: "Please choose the university again.", field: "university" };
+    if (!u || u.country !== country || (eu && u.region !== eu.name)) return { ok: false, error: "Please choose the university again.", field: "university" };
     university = u.name;
     universityRef = u.id;
   } else {
@@ -49,7 +53,7 @@ export async function readUniversityChoice(form: FormData): Promise<{ ok: true; 
     university = typed;
   }
   if (!isIntake(intake)) return { ok: false, error: "Please choose an intake.", field: "intake" };
-  return { ok: true, value: { country, countryName: countryInfo(country)!.name, university, universityRef, course, intake } };
+  return { ok: true, value: { country: eu?.id ?? country, countryName: eu?.name ?? countryInfo(country)!.name, university, universityRef, course, intake } };
 }
 
 export const describeChoice = (c: UniversityChoice) =>

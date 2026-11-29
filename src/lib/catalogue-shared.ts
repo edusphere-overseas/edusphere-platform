@@ -8,9 +8,9 @@ export const CATALOGUE_COUNTRIES = [
   { id: "uk", name: "United Kingdom", short: "UK", flag: "gb", courses: true, regionLabel: "Nation", currency: "GBP" },
   { id: "australia", name: "Australia", short: "Australia", flag: "au", courses: true, regionLabel: "State", currency: "AUD" },
   { id: "usa", name: "United States", short: "USA", flag: "us", courses: true, regionLabel: "State", currency: "USD" },
-  { id: "canada", name: "Canada", short: "Canada", flag: "ca", courses: false, regionLabel: "Province", currency: "CAD" },
-  { id: "new-zealand", name: "New Zealand", short: "New Zealand", flag: "nz", courses: false, regionLabel: "Region", currency: "NZD" },
-  { id: "europe", name: "Europe", short: "Europe", flag: "eu", courses: false, regionLabel: "Country", currency: "EUR" },
+  { id: "canada", name: "Canada", short: "Canada", flag: "ca", courses: true, regionLabel: "Province", currency: "CAD" },
+  { id: "new-zealand", name: "New Zealand", short: "New Zealand", flag: "nz", courses: true, regionLabel: "Region", currency: "NZD" },
+  { id: "europe", name: "Europe", short: "Europe", flag: "eu", courses: true, regionLabel: "Country", currency: "EUR" },
 ] as const;
 export type CountryId = (typeof CATALOGUE_COUNTRIES)[number]["id"];
 export const isCountry = (v: unknown): v is CountryId => CATALOGUE_COUNTRIES.some((c) => c.id === v);

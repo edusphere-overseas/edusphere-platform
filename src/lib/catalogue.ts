@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { cacheLife } from "next/cache";
+import { EUROPE_COUNTRIES } from "./destinations";
 import { AU_STATES, CATALOGUE_COUNTRIES, FEE_BUCKETS, isCountry, LEVELS, SUBJECTS, US_STATES, type CountryId } from "./catalogue-shared";
 
 /**
@@ -96,8 +97,10 @@ export function locationLabel(country: string, value: string) {
   return value;
 }
 
-/** First-year fee of a course: the whole fee for courses shorter than a year (UK fees are already a year's fee) */
-const firstYear = (c: Course) => (!c.fee ? 0 : c.university.country === "uk" || c.months < 12 ? c.fee : (c.fee * 12) / c.months);
+/** Countries whose course fees are already a year's fee (Australia's are for the whole course) */
+const YEARLY_FEES = new Set(["uk", "canada", "new-zealand", "europe"]);
+/** First-year fee of a course: the whole fee for courses shorter than a year */
+const firstYear = (c: Course) => (!c.fee ? 0 : YEARLY_FEES.has(c.university.country) || c.months < 12 ? c.fee : (c.fee * 12) / c.months);
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
@@ -216,15 +219,16 @@ function score(hay: string, name: string, words: string[], phrase: string, start
   return s;
 }
 
-export type UniversitySearch = { q?: string; country?: string; limit?: number; offset?: number };
+export type UniversitySearch = { q?: string; country?: string; region?: string; limit?: number; offset?: number };
 
-export async function searchUniversities({ q = "", country, limit = 20, offset = 0 }: UniversitySearch) {
+export async function searchUniversities({ q = "", country, region, limit = 20, offset = 0 }: UniversitySearch) {
   const { list } = await loadStore();
   const words = tokens(q);
   const phrase = words.join(" ");
   const hits: { u: University; s: number }[] = [];
   for (const { item, hay } of list) {
     if (country && item.country !== country) continue;
+    if (region && item.region !== region) continue;
     const s = score(hay, fold(item.name), words, phrase, false);
     if (s) hits.push({ u: item, s });
   }
@@ -458,11 +462,16 @@ export const money = (n: number, currency: string) =>
 export function feeText(c: Course) {
   if (c.fee && c.university.country === "australia") return `${money(c.fee, "AUD")} total`;
   if (c.fee && c.university.country === "uk") return `${money(c.fee, "GBP")} a year (international)`;
+  if (c.fee && c.university.country === "canada") return `${money(c.fee, "CAD")} a year (international)`;
+  if (c.fee && c.university.country === "new-zealand") return `${money(c.fee, "NZD")} a year (international)`;
+  if (c.fee && c.university.country === "europe") return `${money(c.fee, "EUR")} a year (non-EU students)`;
   return "";
 }
 export function universityFee(u: University) {
   if (u.feeYear && u.country === "usa") return `${money(u.feeYear, "USD")} a year (out-of-state tuition)`;
   if (u.feeYear && u.country === "uk") return `${money(u.feeYear, "GBP")} a year (typical international master's fee)`;
+  if (u.feeYear && (u.country === "canada" || u.country === "new-zealand")) return `${money(u.feeYear, u.currency)} a year (typical international fee)`;
+  if (u.feeYear && u.country === "europe") return `${money(u.feeYear, "EUR")} a year (typical fee for non-EU students)`;
   return "";
 }
 
@@ -505,7 +514,40 @@ export type StudyMenuCountry = {
   regionLabel: string;
   locations: { value: string; label: string }[];
   top: { id: string; name: string }[];
+  /** Europe: each country, with its page id and how many universities it has */
+  parts?: { id: string; name: string; flag: string; universities: number }[];
 };
+
+export type EuropeCountryStats = { universities: number; courses: number; cities: string[] };
+
+/** Universities, courses and main cities per European country (keyed by the country's name, e.g. "Germany") */
+export async function europeCountryStats(): Promise<Record<string, EuropeCountryStats>> {
+  "use cache";
+  cacheLife("days");
+  const { list } = await loadStore();
+  const out: Record<string, EuropeCountryStats & { cityCount: Map<string, number> }> = {};
+  for (const { item } of list) {
+    if (item.country !== "europe" || !item.region) continue;
+    const o = (out[item.region] ??= { universities: 0, courses: 0, cities: [], cityCount: new Map() });
+    o.universities++;
+    o.courses += item.courses;
+    if (item.city) o.cityCount.set(item.city, (o.cityCount.get(item.city) ?? 0) + 1);
+  }
+  return Object.fromEntries(
+    Object.entries(out).map(([k, { cityCount, ...v }]) => [
+      k,
+      { ...v, cities: [...cityCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c]) => c) },
+    ]),
+  );
+}
+
+/** The biggest universities of one place (a European country, a US state…) */
+export async function topUniversitiesIn(country: string, place: string, limit = 6): Promise<UniversityHit[]> {
+  "use cache";
+  cacheLife("days");
+  if (!isCountry(country)) return [];
+  return (await listUniversities({ q: "", country, levels: [], subjects: [], locations: [place], fee: "", types: [] }, { limit })).items;
+}
 
 /** The header's "Study abroad" menu: per country, its biggest locations and well-known universities. */
 export async function studyMenu(): Promise<StudyMenuCountry[]> {
@@ -530,6 +572,9 @@ export async function studyMenu(): Promise<StudyMenuCountry[]> {
         .slice(0, 6)
         .map(([value]) => ({ value, label: locationLabel(c.id, value) })),
       top: top.slice(0, 6).map((u) => ({ id: u.id, name: u.name.replace(/\s+\([^)]*\)$/, "") })),
+      ...(c.id === "europe"
+        ? { parts: EUROPE_COUNTRIES.map((e) => ({ id: e.id, name: e.name, flag: e.flag, universities: list.filter((x) => x.item.country === "europe" && x.item.region === e.name).length })) }
+        : {}),
     };
   });
 }

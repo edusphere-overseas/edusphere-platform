@@ -1,6 +1,7 @@
 /**
  * Application stages and the document checklist.
  */
+import { ALL_DESTINATIONS, destinationName as nameOf, isEuropeCountry } from "@/lib/destinations";
 
 export const STAGES = [
   { key: "counselling", label: "Counselling" },
@@ -23,22 +24,20 @@ const confirmationName: Record<string, string> = {
 };
 
 /** "CAS" for the UK, "CoE" for Australia, "I-20" for the US… */
+const confirmationOf = (country: string) => confirmationName[country] ?? (isEuropeCountry(country) ? confirmationName.europe : undefined);
+
 export function stageLabel(stage: string, country?: string | null) {
-  if (stage === "cas" && country && confirmationName[country]) return confirmationName[country];
+  if (stage === "cas" && country && confirmationOf(country)) return confirmationOf(country)!;
   return STAGES.find((s) => s.key === stage)?.label ?? stage;
 }
 
 export const stageIndex = (stage: string) => STAGES.findIndex((s) => s.key === stage);
 
-export const DESTINATIONS: { id: string; name: string; flag: string }[] = [
-  { id: "uk", name: "United Kingdom", flag: "gb" },
-  { id: "australia", name: "Australia", flag: "au" },
-  { id: "canada", name: "Canada", flag: "ca" },
-  { id: "usa", name: "United States", flag: "us" },
-  { id: "new-zealand", name: "New Zealand", flag: "nz" },
-  { id: "europe", name: "Europe", flag: "eu" },
-];
-export const destinationName = (id?: string | null) => DESTINATIONS.find((d) => d.id === id)?.name ?? id ?? "";
+/** The main destinations (Europe as a whole too), then each European country */
+export const DESTINATIONS: { id: string; name: string; flag: string; parent?: "europe" }[] = ALL_DESTINATIONS;
+export const MAIN_DESTINATIONS = DESTINATIONS.filter((d) => !d.parent);
+export const EUROPE_DESTINATIONS = DESTINATIONS.filter((d) => d.parent === "europe");
+export const destinationName = nameOf;
 
 // ---------------------------------------------------------------------
 // Document checklist
@@ -81,7 +80,7 @@ type ChecklistInput = { countries: string[]; level?: string | null };
 export function buildChecklist({ countries, level }: ChecklistInput): ChecklistItem[] {
   const pg = !!level && /post|master|phd|doctor|mba/i.test(level);
   const has = (c: string) => countries.includes(c);
-  const confirmations = countries.map((c) => confirmationName[c]).filter(Boolean);
+  const confirmations = [...new Set(countries.map(confirmationOf).filter(Boolean))];
 
   const items: ChecklistItem[] = [
     { key: "passport", label: "Passport", hint: "The pages with your photo and personal details, and the last page.", group: "identity", required: true },

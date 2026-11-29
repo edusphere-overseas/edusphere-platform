@@ -98,7 +98,10 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
   const highlights = [
     { icon: MapPin, label: "Location", value: [where, info.short].filter(Boolean).join(", ") },
     type && { icon: Landmark, label: "Type", value: type },
-    { icon: Wallet, label: "Typical tuition", value: d.feeInr ? `≈ ${lakh(d.feeInr)} a year` : "Ask your counsellor", note: d.feeInr ? money(u.feeYear, u.currency) + (u.country === "usa" ? " (out-of-state, undergraduate)" : u.country === "uk" ? " (international, master's)" : " (first year)") : "" },
+    { icon: Wallet, label: "Typical tuition", value: d.feeInr ? `≈ ${lakh(d.feeInr)} a year` : "Ask your counsellor", note: d.feeInr
+        ? money(u.feeYear, u.currency) +
+          (u.country === "usa" ? " (out-of-state, undergraduate)" : u.country === "uk" ? " (international, master's)" : u.country === "europe" ? " (non-EU students)" : u.country === "australia" ? " (first year)" : " (international)")
+        : "" },
     u.courses > 0 && { icon: GraduationCap, label: "Courses listed", value: u.courses.toLocaleString("en-IN"), note: levelNames.join(", ") },
     u.students > 0 && { icon: Users, label: u.country === "usa" ? "Undergraduates" : "Students", value: u.students.toLocaleString("en-IN") },
     intakes.length > 0 && { icon: CalendarDays, label: "Main intakes", value: intakes.join(" and ") },

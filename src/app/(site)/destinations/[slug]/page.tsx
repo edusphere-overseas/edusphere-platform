@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUpRight, CalendarDays, Check, ExternalLink, Graduation
 import { OpenNow } from "@/components/home/OpenNow";
 import { WhatsAppIcon } from "@/components/icons";
 import { CtaBand } from "@/components/pages/CtaBand";
+import { EuropeCountryGrid, EuropeCountryPage } from "@/components/pages/EuropeCountry";
 import { FaqList, faqJsonLd } from "@/components/pages/FaqList";
 import { PageHero } from "@/components/pages/PageHero";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -15,10 +16,12 @@ import { bookingHref } from "@/lib/booking";
 import { applyHref, catalogueSummary, countryInfo, topUniversities } from "@/lib/catalogue";
 import { getLibrary, getSiteContent, whatsappHref } from "@/lib/content";
 import { formatDate, shortName } from "@/lib/format";
+import { EUROPE_COUNTRIES, europeCountry } from "@/lib/destinations";
 
 export async function generateStaticParams() {
   const lib = await getLibrary();
-  return lib.destinations.map((d) => ({ slug: d.id }));
+  const ids = new Set([...lib.destinations.map((d) => d.id), ...EUROPE_COUNTRIES.map((c) => c.id)]);
+  return [...ids].map((slug) => ({ slug }));
 }
 
 async function find(slug: string) {
@@ -29,6 +32,12 @@ async function find(slug: string) {
 export async function generateMetadata({ params }: PageProps<"/destinations/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const { d } = await find(slug);
+  const eu = europeCountry(slug);
+  if (!d && eu)
+    return {
+      title: `Study in ${eu.name}`,
+      description: `Universities in ${eu.name} and courses taught in English: check your eligibility, apply free and get guidance from Edusphere Overseas.`,
+    };
   if (!d) return {};
   return {
     title: `Study in ${shortName(d.name)}`,
@@ -39,6 +48,9 @@ export async function generateMetadata({ params }: PageProps<"/destinations/[slu
 export default async function DestinationPage({ params }: PageProps<"/destinations/[slug]">) {
   const { slug } = await params;
   const [{ lib, d }, c, summary] = await Promise.all([find(slug), getSiteContent(), catalogueSummary()]);
+  // A European country without its own page in the Content area: the page built from the catalogue
+  const eu = europeCountry(slug);
+  if (!d && eu) return <EuropeCountryPage country={eu} />;
   if (!d) notFound();
   const catalogue = countryInfo(d.id);
   const top = catalogue ? await topUniversities(d.id, 6) : null;
@@ -140,7 +152,11 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
               </Reveal>
             )}
 
-            {d.countries && d.countries.length > 0 && (
+            {d.id === "europe" ? (
+              <div className="mt-14">
+                <EuropeCountryGrid title="Countries in Europe" />
+              </div>
+            ) : d.countries && d.countries.length > 0 && (
               <Reveal className="mt-14">
                 <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-white">Countries we guide students to</h2>
                 <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">

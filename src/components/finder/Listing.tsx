@@ -21,6 +21,7 @@ import {
   type FinderSort,
 } from "@/lib/catalogue";
 import { countryShort } from "@/lib/eligibility";
+import { europeCountry } from "@/lib/destinations";
 
 const PER_PAGE = 20;
 const fmt = (n: number) => n.toLocaleString("en-IN");
@@ -43,12 +44,16 @@ const LOCATION_WORD: Record<string, string> = { uk: "City", "new-zealand": "City
  */
 export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; basePath: string; fixedCountry?: string }) {
   const uni = one(sp, "u", 40) ? await getUniversity(one(sp, "u", 40)) : null;
+  // A European country (a country page's list, or ?country=germany) is Europe with that country as the place
+  const asked = fixedCountry ?? one(sp, "country");
+  const fixedEu = europeCountry(fixedCountry);
+  const askedEu = europeCountry(asked);
   const f = await normaliseFilters({
     q: one(sp, "q"),
-    country: fixedCountry ?? one(sp, "country"),
+    country: askedEu ? "europe" : asked,
     levels: many(sp, "level"),
     subjects: many(sp, "subject"),
-    locations: many(sp, "loc", 20),
+    locations: fixedEu ? [fixedEu.name] : askedEu ? [askedEu.name, ...many(sp, "loc", 19)] : many(sp, "loc", 20),
     fee: one(sp, "fee"),
     types: many(sp, "type"),
   });
@@ -71,7 +76,7 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
     country: fixedCountry ? "" : f.country,
     level: f.levels,
     subject: f.subjects,
-    loc: f.locations,
+    loc: fixedEu ? [] : f.locations,
     fee: f.fee,
     type: f.types,
     sort: sort === "recommended" ? "" : sort,
@@ -90,14 +95,22 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
     ...(f.country && !fixedCountry ? [{ label: info!.short, href: without("country") }] : []),
     ...f.levels.map((l) => ({ label: levelShort(l), href: without("level", l) })),
     ...f.subjects.map((s) => ({ label: SUBJECTS.find((x) => x.id === s)?.short ?? s, href: without("subject", s) })),
-    ...f.locations.map((l) => ({ label: locationLabel(f.country, l), href: without("loc", l) })),
+    ...(fixedEu ? [] : f.locations).map((l) => ({ label: locationLabel(f.country, l), href: without("loc", l) })),
     ...(f.fee ? [{ label: FEE_BUCKETS.find((b) => b.id === f.fee)!.label, href: without("fee") }] : []),
     ...f.types.map((t) => ({ label: t === "public" ? "Public" : "Private", href: without("type", t) })),
     ...(uni && view === "courses" ? [{ label: `At ${uni.name}`, href: without("u") }] : []),
   ];
   const clearAll = fixedCountry ? basePath : f.country ? `${basePath}?country=${f.country}` : basePath;
 
-  const where = f.locations.length === 1 ? `${locationLabel(f.country, f.locations[0])}, ${info?.short}` : info ? countryShort(info.id) : "abroad";
+  const where = fixedEu
+    ? fixedEu.name
+    : f.locations.length === 1
+      ? f.country === "europe"
+        ? f.locations[0]
+        : `${locationLabel(f.country, f.locations[0])}, ${info?.short}`
+      : info
+        ? countryShort(info.id)
+        : "abroad";
   const heading = `${view === "courses" ? "Courses" : "Universities"} in ${where}${f.levels.length === 1 ? ` for ${levelShort(f.levels[0])}` : ""}${
     f.subjects.length === 1 ? ` in ${SUBJECTS.find((s) => s.id === f.subjects[0])?.short}` : ""
   }`;
@@ -137,7 +150,7 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
       <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
         <aside aria-label="Filters" className="lg:sticky lg:top-24">
           <MobileFilters count={chips.length}>
-            <Filters key={key} f={f} facets={facets} fixedCountry={fixedCountry} chips={chips} clearAll={clearAll} view={view} />
+            <Filters key={key} f={f} facets={facets} fixedCountry={fixedCountry} hidePlaces={!!fixedEu} chips={chips} clearAll={clearAll} view={view} />
           </MobileFilters>
         </aside>
 
@@ -239,7 +252,8 @@ export async function Listing({ sp, basePath, fixedCountry }: { sp: Params; base
 
           <p className="mt-8 text-xs leading-relaxed text-slate">
             Tuition is a guide: a typical first-year fee, in rupees at this month&apos;s exchange rate. For the USA it is out-of-state undergraduate tuition; graduate fees
-            differ. For the UK it is the international fee for master&apos;s courses. Your counsellor confirms fees and entry requirements with the university.
+            differ. For the UK it is the international fee for master&apos;s courses; for Canada and New Zealand the international fee, and for Europe the fee for
+            students from outside the EU, where the university&apos;s own page states it. Your counsellor confirms fees and entry requirements with the university.
           </p>
 
           <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-3xl bg-white p-6 ring-1 ring-deep/8 sm:flex-row sm:items-center sm:p-8">
@@ -262,6 +276,7 @@ function Filters({
   f,
   facets,
   fixedCountry,
+  hidePlaces = false,
   chips,
   clearAll,
   view,
@@ -269,6 +284,7 @@ function Filters({
   f: Awaited<ReturnType<typeof normaliseFilters>>;
   facets: Facets;
   fixedCountry?: string;
+  hidePlaces?: boolean;
   chips: unknown[];
   clearAll: string;
   view: string;
@@ -318,7 +334,7 @@ function Filters({
         </Group>
       )}
 
-      {f.country && shownLoc.length > 1 && (
+      {f.country && !hidePlaces && shownLoc.length > 1 && (
         <Group title={LOCATION_WORD[f.country] ?? "Location"} scroll>
           {shownLoc.slice(0, 60).map((l) => (
             <Option key={l.value} type="checkbox" name="loc" value={l.value} checked={selectedLoc.has(l.value)} label={l.label} count={l.n} unit={unit} />

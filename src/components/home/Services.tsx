@@ -5,13 +5,15 @@ import { ArrowRight } from "lucide-react";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { ServiceIcon } from "@/components/ui/ServiceIcon";
+import { servicePage } from "@/lib/links";
 
 type Service = { title: string; slug: string; description: string; icon?: string | null };
 
 function ServiceCard({ icon, title, description, slug }: Service) {
+  const page = servicePage(slug);
   return (
     <Link
-      href={`/services#${slug}`}
+      href={page.href}
       className="group relative flex h-full flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03] p-6 transition-colors duration-300 hover:border-white/20"
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse") return;
@@ -33,7 +35,7 @@ function ServiceCard({ icon, title, description, slug }: Service) {
       <span className="relative mt-5 block text-lg font-bold text-white">{title}</span>
       <span className="relative mt-2 block flex-1 text-[0.93rem] leading-relaxed text-white/65">{description}</span>
       <span className="relative mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-light">
-        How it works
+        {page.label}
         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
       </span>
     </Link>

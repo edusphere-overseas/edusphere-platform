@@ -3,6 +3,7 @@
 import { describeEducation, readEducation } from "@/lib/apply";
 import { countryInfo, getUniversity, isCountry, levelLabel, listUniversities, locationLabel, normaliseFilters } from "@/lib/catalogue";
 import { checkEligibilityRules, countryShort, requirementText, type EligibilityResult } from "@/lib/eligibility";
+import { europeCountry } from "@/lib/destinations";
 import { isIntake } from "@/lib/intakes";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -44,6 +45,10 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
   const thisYear = new Date().getUTCFullYear();
 
   if (!isCountry(country)) return { error: "Please choose a country.", field: "country" };
+  // Europe: which country (the rules are Europe-wide; the result, suggestions and enquiry name the country)
+  const eu = country === "europe" ? europeCountry(str(form, "europe_country", 40)) : undefined;
+  if (country === "europe" && !eu) return { error: "Please choose the country in Europe.", field: "europe_country" };
+  const where = eu?.name ?? countryShort(country);
   const edu = readEducation(form, thisYear);
   if (!edu.ok) return { error: edu.error, field: edu.field };
   const e = edu.value;
@@ -59,13 +64,13 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
   const uni = ref ? await getUniversity(ref) : null;
   const universityName = uni && uni.country === country ? uni.name : typed;
   const rules = checkEligibilityRules(
-    { country, level: e.level, qualification: e.qualification, score: e.score, scale: e.scale, passingYear: e.passingYear, test: e.test, testScore: e.testScore, backlogs: e.backlogs },
+    { country, place: eu?.name, level: e.level, qualification: e.qualification, score: e.score, scale: e.scale, passingYear: e.passingYear, test: e.test, testScore: e.testScore, backlogs: e.backlogs },
     thisYear,
   );
   if (!rules) return { error: "Please choose what you'd like to study.", field: "level" };
 
   // Universities that fit: the biggest ones in the country teaching this level (and nearby fees)
-  const filters = await normaliseFilters({ q: "", country, levels: [rules.suggestLevel ?? e.level], subjects: [], locations: [], fee: "", types: [] });
+  const filters = await normaliseFilters({ q: "", country, levels: [rules.suggestLevel ?? e.level], subjects: [], locations: eu ? [eu.name] : [], fee: "", types: [] });
   const list = await listUniversities(filters, { limit: 5 });
   const suggestions = list.items
     .filter((h) => h.u.id !== uni?.id)
@@ -98,7 +103,7 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
     const [byEmail, byPhone] = await Promise.all([recent("email", email), recent("phone", phone)]);
     if (Math.max(byEmail.count ?? 0, byPhone.count ?? 0) >= 5) return { result };
 
-    const interest = [levelLabel(e.level), countryInfo(country)?.name, universityName].filter(Boolean).join(" · ").slice(0, 200);
+    const interest = [levelLabel(e.level), eu?.name ?? countryInfo(country)?.name, universityName].filter(Boolean).join(" · ").slice(0, 200);
     const lines = [
       `Result: ${rules.headline}`,
       universityName && `University: ${universityName}`,
@@ -121,7 +126,7 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
         await sendEmail({
           to: staff,
           replyTo: email,
-          subject: `Eligibility check: ${name} for ${levelLabel(e.level)} in ${countryShort(country)}`,
+          subject: `Eligibility check: ${name} for ${levelLabel(e.level)} in ${where}`,
           heading: "New eligibility check",
           lines: [`${name} · ${phone} · ${email}`, ...lines, "It's in the enquiry inbox of the staff dashboard."],
           button: { label: "Open enquiries", path: "/staff/enquiries" },

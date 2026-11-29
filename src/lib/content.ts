@@ -137,6 +137,8 @@ export type SiteContent = {
   whatsappMessage: string;
   contacts: ContactPoint[];
   socialLinks: SocialLink[];
+  /** Instagram post or reel links to embed on the home page (Content → Website settings) */
+  instagramPosts: string[];
   hero: typeof defaultHero;
   stats: { value: string; label: string }[];
   intro: IntroSettings;
@@ -195,6 +197,7 @@ function defaults(): SiteContent {
       ...site.social.map((s) => ({ platform: s.id, handle: s.handle, url: s.url })),
       { platform: "google", handle: "Edusphere Overseas", url: defaultOffices[0].googleBusinessUrl ?? "" },
     ],
+    instagramPosts: [],
     hero: defaultHero,
     stats: defaultStats(defaultDestinations.length, serviceDetails.length),
     intro: defaultIntro,
@@ -250,6 +253,7 @@ type QueryResult = {
     whatsappMessage?: string;
     contacts?: ContactPoint[] | null;
     socialLinks?: SocialLink[] | null;
+    instagramPosts?: string[] | null;
     heroEyebrow?: string;
     heroTitleLine1?: string;
     heroTitleLine2?: string;
@@ -300,6 +304,7 @@ export async function getSiteContent(): Promise<SiteContent> {
     whatsappMessage: s.whatsappMessage || fallback.whatsappMessage,
     contacts: s.contacts ?? [],
     socialLinks: (s.socialLinks ?? []).filter((l) => l.url),
+    instagramPosts: instagramLinks(s.instagramPosts),
     hero: {
       eyebrow: s.heroEyebrow ?? fallback.hero.eyebrow,
       titleLine1: s.heroTitleLine1 || fallback.hero.titleLine1,
@@ -434,6 +439,16 @@ export async function getPost(slug: string): Promise<Post | null> {
 }
 
 export { telHref, whatsappHref } from "./links";
+
+/** Instagram post and reel links, cleaned: https://www.instagram.com/p/ABC123/ (at most 6) */
+function instagramLinks(raw?: string[] | null) {
+  const out: string[] = [];
+  for (const u of raw ?? []) {
+    const m = String(u).match(/^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]+)/);
+    if (m && !out.includes(`https://www.instagram.com/${m[1]}/${m[2]}/`)) out.push(`https://www.instagram.com/${m[1]}/${m[2]}/`);
+  }
+  return out.slice(0, 6);
+}
 
 function portalServiceSettings(raw?: Partial<Record<keyof PortalServiceSettings, Partial<PortalServiceSetting> | null>> | null): PortalServiceSettings {
   const out = { ...defaultPortalServices };

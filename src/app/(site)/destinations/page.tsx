@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays } from "lucide-react";
 import { CtaBand } from "@/components/pages/CtaBand";
 import { PageHero } from "@/components/pages/PageHero";
 import { Reveal } from "@/components/ui/Reveal";
+import { EuropeCountryGrid } from "@/components/pages/EuropeCountry";
 import { getLibrary, getSiteContent } from "@/lib/content";
 
 export const metadata: Metadata = {
@@ -67,6 +68,12 @@ export default async function DestinationsPage() {
               </Link>
             </Reveal>
           ))}
+        </div>
+      </section>
+
+      <section className="border-t border-white/8 bg-deeper py-16 sm:py-20">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <EuropeCountryGrid title="Studying in Europe? Choose your country" />
         </div>
       </section>
 

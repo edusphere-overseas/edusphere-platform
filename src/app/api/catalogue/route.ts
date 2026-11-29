@@ -4,6 +4,7 @@ import { isCountry, searchCourses, searchUniversities } from "@/lib/catalogue";
 /**
  * Search for the university and course pickers on the apply and portal forms.
  *   /api/catalogue?kind=universities&country=uk&q=leeds
+ *   /api/catalogue?kind=universities&country=europe&place=Germany&q=munich
  *   /api/catalogue?kind=courses&u=uk-10003861&q=computer
  */
 export async function GET(request: NextRequest) {
@@ -19,7 +20,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ total, items: items.map((c) => ({ title: c.title, level: c.level })) }, { headers });
   }
 
-  const { items, total } = await searchUniversities({ q, country: isCountry(country) ? country : undefined, limit: 12 });
+  const place = (sp.get("place") ?? "").slice(0, 60);
+  const { items, total } = await searchUniversities({ q, country: isCountry(country) ? country : undefined, region: place || undefined, limit: 12 });
   return NextResponse.json(
     {
       total,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, ShieldCheck } from "lucide-react";
 import { Journey } from "@/components/home/Journey";
 import { WhatsAppIcon } from "@/components/icons";
 import { CtaBand } from "@/components/pages/CtaBand";
@@ -8,6 +8,7 @@ import { PageHero } from "@/components/pages/PageHero";
 import { Reveal } from "@/components/ui/Reveal";
 import { ServiceIcon } from "@/components/ui/ServiceIcon";
 import { getLibrary, getSiteContent, whatsappHref } from "@/lib/content";
+import { servicePage } from "@/lib/links";
 
 export const metadata: Metadata = {
   title: "Student services",
@@ -53,15 +54,24 @@ export default async function ServicesPage() {
                   <p className="mt-5 text-xs font-bold uppercase tracking-[0.2em] text-white/40">{String(i + 1).padStart(2, "0")}</p>
                   <h2 className="mt-1.5 text-2xl font-extrabold tracking-[-0.02em] text-white sm:text-3xl">{s.title}</h2>
                   <p className="mt-3 text-[0.97rem] leading-relaxed text-white/70">{s.description}</p>
-                  <a
-                    href={whatsappHref(c.whatsappNumber, `Hi Edusphere, I'd like help with: ${s.title}`)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-6 inline-flex items-center gap-2 rounded-full bg-teal px-4.5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-light"
-                  >
-                    <WhatsAppIcon className="h-4.5 w-4.5" />
-                    Ask about this
-                  </a>
+                  <div className="mt-6 flex flex-wrap gap-2.5">
+                    <Link
+                      href={servicePage(s.slug).href}
+                      className="inline-flex items-center gap-2 rounded-full bg-teal px-4.5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-light"
+                    >
+                      {servicePage(s.slug).label}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                    <a
+                      href={whatsappHref(c.whatsappNumber, `Hi Edusphere, I'd like help with: ${s.title}`)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full px-4.5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5"
+                    >
+                      <WhatsAppIcon className="h-4.5 w-4.5 text-[#25D366]" />
+                      Ask on WhatsApp
+                    </a>
+                  </div>
                 </div>
                 {s.steps.length > 0 && (
                   <div>

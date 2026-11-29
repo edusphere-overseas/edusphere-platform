@@ -95,6 +95,7 @@ export const LEAD_SOURCES: Record<string, string> = {
   programme: "Programme enquiry",
   course_finder: "Website application",
   eligibility_check: "Eligibility check",
+  service_request: "Service request",
 };
 
 export const APPLICATION_STATUSES = [

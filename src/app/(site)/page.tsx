@@ -35,7 +35,7 @@ export default async function Home() {
       {(show.stories || show.reviews) && <Stories stories={show.stories ? c.stories : []} reviews={reviews} googleUrl={googleUrl} />}
       {show.ukOnshore && <UkOnshore programmes={c.onshore} whatsapp={c.whatsappNumber} />}
       {show.news && <NewsTeaser posts={c.posts} nextEvent={c.nextEvent} />}
-      {show.instagram && instagram && <Instagram url={instagram.url} handle={instagram.handle} />}
+      {show.instagram && instagram && <Instagram url={instagram.url} handle={instagram.handle} posts={c.instagramPosts} />}
       <Contact offices={c.offices} contacts={c.contacts} whatsapp={c.whatsappNumber} />
     </>
   );

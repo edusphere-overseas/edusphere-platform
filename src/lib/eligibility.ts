@@ -1,3 +1,5 @@
+import { destinationName } from "./destinations";
+
 /**
  * Indicative eligibility: typical entry requirements for Indian students, by country and
  * study level, and a quick check of a student's marks and English score against them.
@@ -179,6 +181,8 @@ export function toIelts(test: string, score: number) {
 
 export type EligibilityInput = {
   country: string;
+  /** Europe: the country chosen, for the wording (the rules are Europe-wide) */
+  place?: string;
   level: string;
   qualification: string;
   score: number;
@@ -243,7 +247,7 @@ export function checkEligibilityRules(input: EligibilityInput, thisYear: number)
     const limit = input.country === "uk" ? 10 : input.country === "usa" ? 8 : 5;
     points.push(
       input.backlogs <= limit
-        ? { ok: true, text: `${input.backlogs} backlog${input.backlogs === 1 ? "" : "s"}: accepted by many universities in ${countryShort(input.country)}.` }
+        ? { ok: true, text: `${input.backlogs} backlog${input.backlogs === 1 ? "" : "s"}: accepted by many universities in ${(input.place || countryShort(input.country))}.` }
         : { ok: null, text: `${input.backlogs} backlogs: some universities limit backlogs, so we'll shortlist ones that accept your record.` },
     );
   }
@@ -261,7 +265,7 @@ export function checkEligibilityRules(input: EligibilityInput, thisYear: number)
   else if (academic >= 0) verdict = "possible";
   else verdict = "pathway";
 
-  const where = countryShort(input.country);
+  const where = (input.place || countryShort(input.country));
   const copy: Record<Verdict, [string, string]> = {
     strong: [`You look a strong fit for ${wants} in ${where}`, "Your marks fit a wide range of universities, including better-known ones."],
     good: [`You look eligible for ${wants} in ${where}`, "Your profile fits the usual requirements at many universities."],
@@ -279,4 +283,4 @@ export function checkEligibilityRules(input: EligibilityInput, thisYear: number)
 }
 
 const SHORT: Record<string, string> = { uk: "the UK", usa: "the USA", australia: "Australia", canada: "Canada", "new-zealand": "New Zealand", europe: "Europe" };
-export const countryShort = (id: string) => SHORT[id] ?? id;
+export const countryShort = (id: string) => SHORT[id] ?? destinationName(id);

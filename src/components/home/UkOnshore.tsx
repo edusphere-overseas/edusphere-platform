@@ -1,4 +1,5 @@
-import { ArrowUpRight, Check, MapPin } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, Check, MapPin } from "lucide-react";
 import { whatsappHref, type SiteContent } from "@/lib/content";
 import { Reveal } from "@/components/ui/Reveal";
 
@@ -33,15 +34,21 @@ export function UkOnshore({ programmes, whatsapp }: { programmes: SiteContent["o
                 Your next step can start where you are. We help students in the UK explore onshore admission
                 programmes and plan the move into post-study work.
               </p>
-              <a
-                href={whatsappHref(whatsapp, "Hi Edusphere, I'm in the UK and would like to know about onshore programmes.")}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-8 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-deep transition hover:bg-mist"
-              >
-                Ask about onshore programmes
-                <ArrowUpRight className="h-4.5 w-4.5" aria-hidden="true" />
-              </a>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/uk-onshore" className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3.5 font-semibold text-deep transition hover:bg-mist">
+                  See onshore programmes
+                  <ArrowRight className="h-4.5 w-4.5" aria-hidden="true" />
+                </Link>
+                <a
+                  href={whatsappHref(whatsapp, "Hi Edusphere, I'm in the UK and would like to know about onshore programmes.")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 transition hover:bg-white/5"
+                >
+                  Ask on WhatsApp
+                  <ArrowUpRight className="h-4.5 w-4.5" aria-hidden="true" />
+                </a>
+              </div>
             </div>
 
             <ul className="grid gap-3">

@@ -97,11 +97,18 @@ function ApplicationForm({ studentId, app, defaultCountry = "" }: { studentId: s
         Country
         <select name="country" defaultValue={app?.country ?? defaultCountry} className={box}>
           <option value="">Choose…</option>
-          {DESTINATIONS.map((d) => (
+          {DESTINATIONS.filter((d) => !d.parent).map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name}
+              {d.id === "europe" ? "Europe (country not chosen yet)" : d.name}
             </option>
           ))}
+          <optgroup label="Countries in Europe">
+            {DESTINATIONS.filter((d) => d.parent).map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </label>
       <label className={field}>

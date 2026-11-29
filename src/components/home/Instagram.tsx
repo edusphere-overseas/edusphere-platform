@@ -1,12 +1,25 @@
 import { ArrowUpRight } from "lucide-react";
 import { InstagramIcon } from "@/components/icons";
 import { Reveal } from "@/components/ui/Reveal";
+import { InstagramPosts } from "./InstagramPosts";
 
-/** Instagram follow card. Uses a link, not an embed, so no tracking scripts load. */
-export function Instagram({ url, handle }: { url: string; handle?: string | null }) {
+/**
+ * Instagram: the posts chosen in Content → Website settings (Instagram's own embeds), and the
+ * Follow card. With no posts chosen, only the card shows (a plain link: no Instagram script loads).
+ */
+export function Instagram({ url, handle, posts = [] }: { url: string; handle?: string | null; posts?: string[] }) {
   return (
     <section className="py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        {posts.length > 0 && (
+          <Reveal className="mb-8">
+            <h2 className="text-3xl font-extrabold tracking-[-0.02em] text-white sm:text-4xl">From our Instagram</h2>
+            <p className="mt-3 max-w-2xl text-white/65">Admission updates, visa news, student moments and events.</p>
+            <div className="mt-8">
+              <InstagramPosts urls={posts} />
+            </div>
+          </Reveal>
+        )}
         <Reveal>
           <a
             href={url}

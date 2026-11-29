@@ -53,6 +53,21 @@ export const siteSettings = defineType({
       description: "Add as many as you need. Office-specific numbers go on each office.",
     }),
     defineField({ name: "socialLinks", title: "Social links", type: "array", group: "contact", of: [{ type: "socialLink" }] }),
+    defineField({
+      name: "instagramPosts",
+      title: "Instagram posts on the home page",
+      type: "array",
+      group: "contact",
+      of: [{ type: "url", validation: (r) => r.uri({ scheme: ["https"] }) }],
+      description:
+        "Paste the links of up to 6 Instagram posts or reels to show on the home page: open the post on Instagram, tap ⋯ (or Share), then Copy link. The newest first. Leave empty to show only the Follow us card.",
+      validation: (r) =>
+        r.max(6).custom((list) =>
+          (list as string[] | undefined)?.every((u) => /^https:\/\/(www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/[\w-]+/.test(u)) ?? true
+            ? true
+            : "Each link must be an Instagram post or reel (https://www.instagram.com/p/… or /reel/…)",
+        ),
+    }),
 
     defineField({ name: "heroEyebrow", title: "Small label above the heading", type: "string", group: "hero" }),
     defineField({ name: "heroTitleLine1", title: "Heading, line 1", type: "string", group: "hero" }),
@@ -131,6 +146,8 @@ export const siteSettings = defineType({
         "Switch each service on or off. If a service is paid, enter the price: the portal shows it, with what's included, before the student confirms. Leave the price empty if there's no charge. Payment is confirmed by staff for now.",
       options: { collapsible: false },
       fields: [
+        portalService("counselling", "Counselling and shortlisting", true),
+        portalService("studentVisa", "Student visa guidance", true),
         portalService("airportPickup", "Airport pickup and drop", true),
         portalService("accommodation", "Accommodation abroad", true),
         portalService("postStudyWorkVisa", "Post-study work visa", true),
