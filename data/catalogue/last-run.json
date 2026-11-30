@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T22:40:49.707Z",
+  "generatedAt": "2026-11-30T00:16:29.127Z",
   "sources": {
     "australia": {
       "ok": true,
@@ -68,6 +68,21 @@
       "ok": false,
       "error": "Wikidata Europe: only 9 universities",
       "keptPrevious": true
+    },
+    "web": {
+      "ok": true,
+      "canada": {
+        "courses": 2409,
+        "institutions": 104
+      },
+      "new-zealand": {
+        "courses": 667,
+        "institutions": 15
+      },
+      "europe": {
+        "courses": 7231,
+        "institutions": 487
+      }
     }
   },
   "rates": {
@@ -89,15 +104,15 @@
     },
     "canada": {
       "universities": 1099,
-      "courses": 0
+      "courses": 2409
     },
     "new-zealand": {
       "universities": 23,
-      "courses": 0
+      "courses": 667
     },
     "europe": {
       "universities": 1930,
-      "courses": 0
+      "courses": 7231
     }
   }
 }
