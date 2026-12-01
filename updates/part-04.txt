@@ -1,0 +1,3205 @@
+    source: s(d.source) || "direct",
+    photo: photo(d.photo),
+    featured: d.featured !== false,
+  };
+}
+
+/** True once the content panel has Website settings (until then the website reads the old content area) */
+export async function cmsReady() {
+  const all = await rows();
+  return !!all?.some((r) => r.type === "siteSettings");
+}
+
+/** What the home page and the layout read (same shape as the old SITE_QUERY) */
+export async function cmsSite() {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const all = await rows();
+  const settings = all?.find((r) => r.type === "siteSettings");
+  if (!all || !settings) return null;
+  const now = Date.now();
+  const st = settings.data;
+  const offices = byType(all, "office").filter((r) => r.data.showOnWebsite === true && arr(r.data.addressLines).length > 0);
+  const officeName = new Map(byType(all, "office").map((r) => [r.id, s(r.data.name)]));
+  const openNow = byType(all, "openNowProgramme")
+    .filter((r) => r.data.show === true && (!s(r.data.closesAt) || Date.parse(s(r.data.closesAt)) > now))
+    .sort((a, b) => (s(a.data.closesAt) || "9999").localeCompare(s(b.data.closesAt) || "9999") || a.position - b.position);
+  const allPosts = posts(all);
+  const events = allPosts
+    .filter((r) => s(r.data.kind) === "event" && s(r.data.eventStart) && Date.parse(s(r.data.eventStart)) > now)
+    .sort((a, b) => s(a.data.eventStart).localeCompare(s(b.data.eventStart)));
+  return {
+    settings: {
+      companyName: s(st.companyName),
+      legalName: s(st.legalName),
+      tagline: s(st.tagline),
+      description: s(st.description),
+      whatsappNumber: s(st.whatsappNumber),
+      whatsappMessage: s(st.whatsappMessage),
+      contacts: contactsOf(st.contacts),
+      socialLinks: arr<D>(st.socialLinks)
+        .filter((l) => l.show !== false)
+        .map((l) => ({ platform: s(l.platform), handle: s(l.handle), url: s(l.url) })),
+      instagramPosts: arr<string>(st.instagramPosts),
+      heroEyebrow: s(st.heroEyebrow) || undefined,
+      heroTitleLine1: s(st.heroTitleLine1) || undefined,
+      heroTitleLine2: s(st.heroTitleLine2) || undefined,
+      heroIntro: s(st.heroIntro) || undefined,
+      heroNote: s(st.heroNote) || undefined,
+      stats: arr<D>(st.stats).map((x) => ({ value: s(x.value), label: s(x.label) })),
+      intro: (st.intro as D) ?? null,
+      sections: (st.sections as D) ?? null,
+      portalServices: (st.portalServices as D) ?? null,
+    },
+    offices: offices
+      .sort((a, b) => Number(!!b.data.isHeadOffice) - Number(!!a.data.isHeadOffice) || a.position - b.position)
+      .map((r) => {
+        const d = r.data;
+        return {
+          _id: r.id,
+          name: s(d.name),
+          legalName: nul(d.legalName) as string | null,
+          isHeadOffice: !!d.isHeadOffice,
+          country: s(d.country),
+          countryCode: s(d.countryCode),
+          addressLines: arr<string>(d.addressLines),
+          mapQuery: nul(d.mapQuery) as string | null,
+          googleBusinessUrl: nul(d.googleBusinessUrl) as string | null,
+          googlePlaceId: nul(d.googlePlaceId) as string | null,
+          timeZone: s(d.timeZone),
+          hours: arr<string>(d.hours),
+          contacts: contactsOf(d.contacts),
+          photos: arr(d.photos).map(photo).filter(Boolean),
+        };
+      }),
+    ticker: byType(all, "tickerItem")
+      .filter((r) => scheduled(r.data, now))
+      .map((r) => ({ tag: s(r.data.tag), text: s(r.data.text), link: nul(r.data.link) as string | null })),
+    tickerPosts: allPosts
+      .filter((r) => r.data.showInTicker === true && (s(r.data.kind) !== "event" || Date.parse(s(r.data.eventStart)) > now))
+      .slice(0, 3)
+      .map((r) => ({ kind: s(r.data.kind), title: s(r.data.title), slug: s(r.data.slug) })),
+    banners: byType(all, "banner")
+      .filter((r) => scheduled(r.data, now) && s(r.data.title))
+      .map((r) => ({
+        _id: r.id,
+        eyebrow: nul(r.data.eyebrow) as string | null,
+        title: s(r.data.title),
+        subtitle: nul(r.data.subtitle) as string | null,
+        flag: nul(r.data.flag) as string | null,
+        ctaLabel: nul(r.data.ctaLabel) as string | null,
+        ctaLink: nul(r.data.ctaLink) as string | null,
+        image: photo(r.data.image),
+      })),
+    destinations: destinations(all).map((d) => ({ id: d.id, name: d.name, flag: d.flag, summary: d.summary, intakes: d.intakes, tuition: d.tuition, countries: d.countries })),
+    services: services(all).map(({ title, slug, description, icon }) => ({ title, slug, description, icon })),
+    openNow: openNow.map((r) => ({
+      _id: r.id,
+      title: s(r.data.title),
+      kind: (s(r.data.kind) || "other") as "visa" | "scholarship" | "other",
+      country: nul(r.data.country) as string | null,
+      flag: nul(r.data.flag) as string | null,
+      summary: s(r.data.summary),
+      details: (nul(r.data.details) as string | null) ?? null,
+      opensAt: nul(r.data.opensAt) as string | null,
+      closesAt: nul(r.data.closesAt) as string | null,
+      officialLink: nul(r.data.officialLink) as string | null,
+      lastChecked: nul(r.data.lastChecked) as string | null,
+      ctaLabel: nul(r.data.ctaLabel) as string | null,
+    })),
+    onshore: onshore(all),
+    team: byType(all, "teamMember")
+      .filter((r) => shown(r.data))
+      .map((r) => ({
+        _id: r.id,
+        name: s(r.data.name),
+        role: s(r.data.role),
+        bio: nul(r.data.bio) as string | null,
+        languages: arr<string>(r.data.languages),
+        office: officeName.get(s(r.data.office)) ?? null,
+        photo: photo(r.data.photo),
+      })),
+    stories: byType(all, "testimonial")
+      .filter((r) => shown(r.data) && r.data.consent === true && r.data.featured !== false)
+      .slice(0, 6)
+      .map(story),
+    reviews: reviews(all).filter((r) => r.featured),
+    posts: allPosts.slice(0, 3).map((r) => postCard(r, now)),
+    nextEvent: events[0] ? postCard(events[0], now) : null,
+  };
+}
+
+function destinations(all: Row[]) {
+  return byType(all, "destination")
+    .filter((r) => shown(r.data) && s(r.data.slug))
+    .map((r) => {
+      const d = r.data;
+      return {
+        id: s(d.slug),
+        name: s(d.name),
+        flag: s(d.flag),
+        summary: s(d.summary),
+        intakes: nul(d.intakes) as string | null,
+        tuition: nul(d.tuition) as string | null,
+        livingCosts: nul(d.livingCosts) as string | null,
+        intro: s(d.intro),
+        highlights: arr<string>(d.highlights),
+        popularCourses: arr<string>(d.popularCourses),
+        countries: arr<D>(d.countries).map((c) => ({ name: s(c.name), flag: s(c.flag) })),
+        visaSteps: arr<string>(d.visaSteps),
+        postStudyWork: s(d.postStudyWork),
+        officialLinks: arr<D>(d.officialLinks).map((l) => ({ label: s(l.label), url: s(l.url) })),
+        lastChecked: nul(d.lastChecked) as string | null,
+        faqs: arr<D>(d.faqs).map((f) => ({ question: s(f.question), answer: s(f.answer) })),
+        heroImage: photo(d.heroImage),
+      };
+    });
+}
+
+function services(all: Row[]) {
+  return byType(all, "service")
+    .filter((r) => shown(r.data) && s(r.data.title))
+    .map((r) => ({
+      title: s(r.data.title),
+      slug: s(r.data.slug),
+      description: s(r.data.description),
+      icon: nul(r.data.icon) as string | null,
+      steps: arr<string>(r.data.steps),
+      included: arr<string>(r.data.included),
+    }));
+}
+
+function onshore(all: Row[]) {
+  return byType(all, "onshoreProgramme")
+    .filter((r) => shown(r.data))
+    .map((r) => ({
+      _id: r.id,
+      title: s(r.data.title),
+      provider: nul(r.data.provider) as string | null,
+      location: nul(r.data.location) as string | null,
+      summary: nul(r.data.summary) as string | null,
+      intakes: nul(r.data.intakes) as string | null,
+    }));
+}
+
+function reviews(all: Row[]) {
+  return byType(all, "review")
+    .filter((r) => shown(r.data) && r.data.consent === true && s(r.data.text))
+    .map(review);
+}
+
+/** The inner pages' content (same shape as the old LIBRARY_QUERY) */
+export async function cmsLibrary() {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const all = await rows();
+  if (!all?.some((r) => r.type === "siteSettings")) return null;
+  const now = Date.now();
+  return {
+    destinations: destinations(all),
+    services: services(all),
+    stories: byType(all, "testimonial")
+      .filter((r) => shown(r.data) && r.data.consent === true)
+      .map(story),
+    reviews: reviews(all),
+    posts: posts(all).map((r) => postCard(r, now)),
+    faqs: byType(all, "faq")
+      .filter((r) => shown(r.data) && s(r.data.question))
+      .map((r) => ({ question: s(r.data.question), answer: s(r.data.answer), category: nul(r.data.category) as string | null })),
+    universities: byType(all, "university")
+      .filter((r) => shown(r.data) && s(r.data.name))
+      .sort((a, b) => s(a.data.name).localeCompare(s(b.data.name)))
+      .map((r) => ({
+        _id: r.id,
+        name: s(r.data.name),
+        flag: s(r.data.flag),
+        city: nul(r.data.city) as string | null,
+        website: nul(r.data.website) as string | null,
+        courses: arr<string>(r.data.courses),
+        partner: r.data.partner !== false,
+      })),
+    scholarships: byType(all, "scholarship")
+      .filter((r) => shown(r.data) && s(r.data.title))
+      .map((r) => ({
+        _id: r.id,
+        title: s(r.data.title),
+        kind: (nul(r.data.kind) as "scholarship" | "loan" | null) ?? null,
+        provider: nul(r.data.provider) as string | null,
+        flag: nul(r.data.flag) as string | null,
+        amount: nul(r.data.amount) as string | null,
+        eligibility: nul(r.data.eligibility) as string | null,
+        deadline: nul(r.data.deadline) as string | null,
+        officialLink: s(r.data.officialLink),
+        lastChecked: s(r.data.lastChecked),
+      })),
+  };
+}
+
+export async function cmsPost(slug: string) {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const all = await rows();
+  if (!all?.some((r) => r.type === "siteSettings")) return undefined;
+  const r = posts(all).find((p) => s(p.data.slug) === slug);
+  if (!r) return null;
+  return { ...postCard(r, Date.now()), body: (nul(r.data.body) as string | null) ?? null, sourceLink: nul(r.data.sourceLink) as string | null };
+}
+
+export type Vacancy = {
+  id: string;
+  slug: string;
+  title: string;
+  department: string | null;
+  location: string;
+  employmentType: string;
+  experience: string | null;
+  salary: string | null;
+  summary: string;
+  description: string | null;
+  responsibilities: string[];
+  requirements: string[];
+  jd: FileValue | null;
+  closesAt: string | null;
+  updatedAt: string;
+};
+
+/** Open vacancies (shown, not past their closing date) */
+export async function cmsVacancies(): Promise<Vacancy[]> {
+  "use cache";
+  cacheTag(CONTENT_TAG);
+  cacheLife("minutes");
+  const all = await rows();
+  const today = new Date().toISOString().slice(0, 10);
+  return byType(all ?? [], "vacancy")
+    .filter((r) => shown(r.data) && s(r.data.slug) && s(r.data.title) && (!s(r.data.closesAt) || s(r.data.closesAt) >= today))
+    .map((r) => {
+      const d = r.data;
+      const jd = d.jd as FileValue | null;
+      return {
+        id: r.id,
+        slug: s(d.slug),
+        title: s(d.title),
+        department: (nul(d.department) as string | null) ?? null,
+        location: s(d.location),
+        employmentType: s(d.employmentType) || "Full-time",
+        experience: (nul(d.experience) as string | null) ?? null,
+        salary: (nul(d.salary) as string | null) ?? null,
+        summary: s(d.summary),
+        description: (nul(d.description) as string | null) ?? null,
+        responsibilities: arr<string>(d.responsibilities),
+        requirements: arr<string>(d.requirements),
+        jd: jd?.url ? jd : null,
+        closesAt: (nul(d.closesAt) as string | null) ?? null,
+        updatedAt: r.updated_at,
+      };
+    });
+}
+#==EDU:FILE src/lib/cms/values.ts
+/**
+ * Checks and tidies a content item before it's saved: only the fields its type has, each the right
+ * kind of value, within its limits. Errors are keyed by the field's path ("contacts.1.value").
+ */
+import { slugify, type ContentType, type Field } from "./schema";
+
+export type Errors = Record<string, string>;
+
+const MEDIA_KEY = /^media\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,100}$/;
+const DOC_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword"];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+
+function validUrl(v: string, relative: boolean) {
+  if (relative && /^\/(?!\/)[^\s]*$/.test(v)) return true;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" || (relative && (u.protocol === "mailto:" || u.protocol === "tel:"));
+  } catch {
+    return false;
+  }
+}
+
+function cleanField(f: Field, raw: unknown, path: string, errors: Errors, item: Record<string, unknown>): unknown {
+  const fail = (msg: string) => {
+    errors[path] ??= msg;
+  };
+  switch (f.type) {
+    case "string":
+    case "url":
+    case "email": {
+      const v = str(raw).replace(/\s+/g, " ").trim();
+      if (!v) {
+        if (f.required) fail("Required");
+        return "";
+      }
+      if (f.max && v.length > f.max) fail(`At most ${f.max} characters (now ${v.length})`);
+      if (f.type === "url" && !validUrl(v, !!f.relative)) fail(f.relative ? "A full link (https://…) or a page on this site (/contact)" : "A full link, starting with https://");
+      if (f.type === "email" && !EMAIL.test(v)) fail("Enter a valid email address");
+      if (f.type === "string" && f.pattern && !new RegExp(f.pattern.re).test(v)) fail(f.pattern.message);
+      return v;
+    }
+    case "text":
+    case "richtext": {
+      const v = str(raw).replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      if (!v) {
+        if (f.required) fail("Required");
+        return "";
+      }
+      if (f.max && v.length > f.max) fail(`At most ${f.max} characters (now ${v.length})`);
+      return v;
+    }
+    case "slug": {
+      const v = slugify(str(raw)) || slugify(str(item[f.from]));
+      if (!v && f.required) fail("Required");
+      return v;
+    }
+    case "number": {
+      if (raw === "" || raw == null) return f.default ?? null;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) {
+        fail("Enter a number");
+        return null;
+      }
+      if (f.min != null && n < f.min) fail(`At least ${f.min}`);
+      if (f.maxValue != null && n > f.maxValue) fail(`At most ${f.maxValue}`);
+      return n;
+    }
+    case "boolean":
+      // Not set at all (e.g. copied from the old content area): the field's default
+      if (raw === undefined || raw === null) return f.default === true;
+      return raw === true || raw === "true" || raw === "on";
+    case "date": {
+      const v = str(raw).trim();
+      if (!v) {
+        if (f.required) fail("Required");
+        return "";
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) fail("Choose a date");
+      return v;
+    }
+    case "datetime": {
+      const v = str(raw).trim();
+      if (!v) {
+        if (f.required) fail("Required");
+        return "";
+      }
+      const t = Date.parse(v);
+      if (isNaN(t)) {
+        fail("Choose a date and time");
+        return "";
+      }
+      return new Date(t).toISOString();
+    }
+    case "select": {
+      const v = str(raw).trim();
+      if (!v) {
+        if (f.required) fail("Choose one");
+        return "";
+      }
+      if (!f.options.some((o) => o.value === v)) fail("Choose one of the options");
+      return v;
+    }
+    case "reference": {
+      const v = str(raw).trim();
+      if (v && !/^[0-9a-f-]{36}$/.test(v)) fail("Choose one of the options");
+      return v;
+    }
+    case "image": {
+      const img = cleanImage(raw);
+      if (!img) {
+        if (f.required) fail("Add a photo");
+        return null;
+      }
+      return img;
+    }
+    case "images": {
+      const list = (Array.isArray(raw) ? raw : []).map(cleanImage).filter(Boolean);
+      if (list.length > 30) fail("At most 30 photos");
+      return list.slice(0, 30);
+    }
+    case "file": {
+      const x = raw as Record<string, unknown> | null;
+      if (!x || typeof x !== "object" || !MEDIA_KEY.test(str(x.key)) || !DOC_TYPES.includes(str(x.mime))) {
+        if (f.required) fail("Attach a file");
+        return null;
+      }
+      return { key: str(x.key), url: "/" + str(x.key), name: str(x.name).slice(0, 120) || "document", size: Number(x.size) || 0, mime: str(x.mime) };
+    }
+    case "strings": {
+      const list = (Array.isArray(raw) ? raw : []).map((x) => str(x).replace(/\s+/g, " ").trim()).filter(Boolean);
+      if (f.maxItems && list.length > f.maxItems) fail(`At most ${f.maxItems}`);
+      list.forEach((v, i) => {
+        if (f.max && v.length > f.max) errors[`${path}.${i}`] ??= `At most ${f.max} characters`;
+        if (f.pattern && !new RegExp(f.pattern.re).test(v)) errors[`${path}.${i}`] ??= f.pattern.message;
+      });
+      return list;
+    }
+    case "objects": {
+      const list = (Array.isArray(raw) ? raw : []).filter((x) => x && typeof x === "object") as Record<string, unknown>[];
+      if (f.maxItems && list.length > f.maxItems) fail(`At most ${f.maxItems}`);
+      return list.map((x, i) => cleanFields(f.fields, x, `${path}.${i}`, errors));
+    }
+    case "object":
+      return cleanFields(f.fields, (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>, path, errors);
+  }
+}
+
+function cleanImage(raw: unknown) {
+  const x = raw as Record<string, unknown> | null;
+  if (!x || typeof x !== "object" || !MEDIA_KEY.test(str(x.key))) return null;
+  const out: Record<string, unknown> = { key: str(x.key), url: "/" + str(x.key), alt: str(x.alt).trim().slice(0, 200) };
+  if (str(x.caption).trim()) out.caption = str(x.caption).trim().slice(0, 200);
+  const w = Number(x.width);
+  const h = Number(x.height);
+  if (w > 0 && h > 0) Object.assign(out, { width: Math.round(w), height: Math.round(h) });
+  return out;
+}
+
+function cleanFields(fields: Field[], raw: Record<string, unknown>, prefix: string, errors: Errors) {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) {
+    if (f.showIf && raw[f.showIf.field] !== f.showIf.equals && String(raw[f.showIf.field] ?? "") !== String(f.showIf.equals)) continue;
+    out[f.name] = cleanField(f, raw[f.name], prefix ? `${prefix}.${f.name}` : f.name, errors, raw);
+  }
+  return out;
+}
+
+export function cleanItem(t: ContentType, raw: Record<string, unknown>) {
+  const errors: Errors = {};
+  const data = cleanFields(t.fields, raw ?? {}, "", errors);
+  return { data, errors };
+}
+
+/** The text shown for an item in lists */
+export function itemTitle(t: ContentType, d: Record<string, unknown>) {
+  return str(d[t.title]).trim() || `Untitled ${t.label.toLowerCase()}`;
+}
+#==EDU:FILE src/lib/content.ts
+import type { PortableTextBlock } from "@portabletext/types";
+import {
+  defaultBanners,
+  defaultHero,
+  destinations as defaultDestinations,
+  offices as defaultOffices,
+  site,
+  tickerItems as defaultTicker,
+} from "@/config/site";
+import {
+  defaultFaqs,
+  defaultStats,
+  destinationDetails,
+  destinationFaqs,
+  serviceDetails,
+  slugify,
+} from "@/config/defaults";
+import { sanityQuery } from "@/sanity/fetch";
+import { cmsLibrary, cmsPost, cmsSite, type Review } from "@/lib/cms/store";
+import { defaultPortalServices, type PortalServiceSetting, type PortalServiceSettings } from "@/lib/portal/services";
+import { defaultIntro, introSettings, type IntroSettings } from "./intro";
+import { LIBRARY_QUERY, POST_QUERY, SITE_QUERY } from "@/sanity/queries";
+
+export type ContactPoint = { kind: "phone" | "whatsapp" | "email"; label: string; value: string; primary?: boolean };
+export type SocialLink = { platform: string; handle?: string; url: string };
+export type SanityPhoto = {
+  _type?: string;
+  alt: string;
+  caption?: string | null;
+  asset?: { _id: string; url: string; metadata?: { dimensions?: { width: number; height: number }; lqip?: string } } | null;
+  crop?: unknown;
+  hotspot?: unknown;
+};
+
+export type Office = {
+  id: string;
+  name: string;
+  legalName?: string | null;
+  isHeadOffice?: boolean | null;
+  country: string;
+  countryCode: string;
+  addressLines: string[];
+  mapQuery: string;
+  googleBusinessUrl?: string | null;
+  googlePlaceId?: string | null;
+  hours: string[];
+  contacts: ContactPoint[];
+  photos: SanityPhoto[];
+};
+
+export type Banner = {
+  id: string;
+  eyebrow?: string | null;
+  title: string;
+  subtitle?: string | null;
+  flag?: string | null;
+  ctaLabel?: string | null;
+  ctaLink?: string | null;
+  image?: SanityPhoto | null;
+};
+
+export type OpenNowItem = {
+  _id: string;
+  title: string;
+  kind: "visa" | "scholarship" | "other";
+  country?: string | null;
+  flag?: string | null;
+  summary: string;
+  /** written in the content panel (text with simple formatting), or from the old content area */
+  details?: PortableTextBlock[] | string | null;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  officialLink?: string | null;
+  lastChecked?: string | null;
+  ctaLabel?: string | null;
+};
+
+export type Sections = {
+  ticker: boolean;
+  banners: boolean;
+  openNow: boolean;
+  destinations: boolean;
+  services: boolean;
+  journey: boolean;
+  ukOnshore: boolean;
+  courseFinder: boolean;
+  team: boolean;
+  gallery: boolean;
+  trust: boolean;
+  reviews: boolean;
+  stories: boolean;
+  news: boolean;
+  instagram: boolean;
+  careers: boolean;
+};
+
+export type DestinationCard = {
+  id: string;
+  name: string;
+  flag: string;
+  summary: string;
+  intakes?: string | null;
+  tuition?: string | null;
+  countries?: { name: string; flag: string }[] | null;
+};
+
+export type Story = {
+  _id: string;
+  name: string;
+  course?: string | null;
+  university?: string | null;
+  flag?: string | null;
+  quote: string;
+  videoUrl?: string | null;
+  photo?: SanityPhoto | null;
+};
+
+export type PostCard = {
+  _id: string;
+  title: string;
+  slug: string;
+  kind?: "news" | "event" | null;
+  date: string;
+  eventStart?: string | null;
+  eventPlace?: string | null;
+  summary: string;
+  upcoming?: boolean | null;
+  image?: SanityPhoto | null;
+};
+
+export type Service = { title: string; slug: string; description: string; icon?: string | null };
+
+export type SiteContent = {
+  fromCms: boolean;
+  companyName: string;
+  legalName: string;
+  tagline: string;
+  description: string;
+  whatsappNumber: string; // digits only, for wa.me links
+  whatsappMessage: string;
+  contacts: ContactPoint[];
+  socialLinks: SocialLink[];
+  /** Instagram post or reel links to embed on the home page (Content → Website settings) */
+  instagramPosts: string[];
+  hero: typeof defaultHero;
+  stats: { value: string; label: string }[];
+  intro: IntroSettings;
+  sections: Sections;
+  portalServices: PortalServiceSettings;
+  offices: Office[];
+  ticker: { tag: string; text: string; link?: string | null }[];
+  banners: Banner[];
+  destinations: DestinationCard[];
+  services: Service[];
+  openNow: OpenNowItem[];
+  onshore: { _id: string; title: string; provider?: string | null; location?: string | null; summary?: string | null; intakes?: string | null }[];
+  team: { _id: string; name: string; role: string; bio?: string | null; languages?: string[] | null; office?: string | null; photo?: SanityPhoto | null }[];
+  stories: Story[];
+  /** reviews added in the content panel, for the home page */
+  reviews: Review[];
+  posts: PostCard[];
+  nextEvent: PostCard | null;
+};
+
+const defaultSections: Sections = {
+  ticker: true,
+  banners: true,
+  openNow: false,
+  destinations: true,
+  services: true,
+  journey: true,
+  ukOnshore: true,
+  courseFinder: false,
+  team: true,
+  gallery: true,
+  trust: true,
+  reviews: true,
+  stories: true,
+  news: true,
+  instagram: true,
+  careers: true,
+};
+
+const digits = (v: string) => v.replace(/\D/g, "");
+const hasPhoto = <T extends { photo?: SanityPhoto | null }>(x: T) => ({ ...x, photo: x.photo?.asset?.url ? x.photo : null });
+const hasImage = <T extends { image?: SanityPhoto | null }>(x: T) => ({ ...x, image: x.image?.asset?.url ? x.image : null });
+
+/** Built-in content used until the Content area has been set up. */
+function defaults(): SiteContent {
+  return {
+    fromCms: false,
+    companyName: site.name,
+    legalName: site.legalName,
+    tagline: site.tagline,
+    description: site.description,
+    whatsappNumber: site.whatsapp.number,
+    whatsappMessage: site.whatsapp.defaultMessage,
+    contacts: [
+      { kind: "phone", label: "Admissions", value: "+91 81294 40282", primary: true },
+      { kind: "email", label: "General enquiries", value: "edusphereoverseas@gmail.com", primary: true },
+    ],
+    socialLinks: [
+      ...site.social.map((s) => ({ platform: s.id, handle: s.handle, url: s.url })),
+      { platform: "google", handle: "Edusphere Overseas", url: defaultOffices[0].googleBusinessUrl ?? "" },
+    ],
+    instagramPosts: [],
+    hero: defaultHero,
+    stats: defaultStats(defaultDestinations.length, serviceDetails.length),
+    intro: defaultIntro,
+    sections: defaultSections,
+    portalServices: defaultPortalServices,
+    offices: defaultOffices
+      .filter((o) => o.showOnWebsite)
+      .map((o) => ({
+        id: o.id,
+        name: o.name,
+        legalName: o.legalName,
+        isHeadOffice: true,
+        country: o.country,
+        countryCode: o.countryCode,
+        addressLines: o.addressLines,
+        mapQuery: o.mapQuery,
+        googleBusinessUrl: o.googleBusinessUrl,
+        hours: [],
+        contacts: [
+          ...o.phones.map((p) => ({ kind: "phone" as const, label: p.label, value: p.display })),
+          ...o.emails.map((e) => ({ kind: "email" as const, label: e.label, value: e.address })),
+        ],
+        photos: [],
+      })),
+    ticker: defaultTicker.map((t) => ({ tag: t.tag, text: t.text, link: t.href })),
+    banners: defaultBanners.map((b, i) => ({ id: `default-${i}`, ...b })),
+    destinations: defaultDestinations.map((d) => ({
+      id: d.id,
+      name: d.name,
+      flag: d.flag,
+      summary: d.line,
+      intakes: d.intakes,
+      countries: destinationDetails[d.id]?.countries ?? null,
+    })),
+    services: serviceDetails.map(({ title, slug, description, icon }) => ({ title, slug, description, icon })),
+    openNow: [],
+    onshore: [],
+    team: [],
+    stories: [],
+    reviews: [],
+    posts: [],
+    nextEvent: null,
+  };
+}
+
+type Raw<T> = T & { [k: string]: unknown };
+type QueryResult = {
+  settings: Raw<{
+    companyName?: string;
+    legalName?: string;
+    tagline?: string;
+    description?: string;
+    whatsappNumber?: string;
+    whatsappMessage?: string;
+    contacts?: ContactPoint[] | null;
+    socialLinks?: SocialLink[] | null;
+    instagramPosts?: string[] | null;
+    heroEyebrow?: string;
+    heroTitleLine1?: string;
+    heroTitleLine2?: string;
+    heroIntro?: string;
+    heroNote?: string;
+    stats?: { value: string; label: string }[] | null;
+    intro?: Partial<IntroSettings> | null;
+    sections?: Partial<Sections> | null;
+    portalServices?: Partial<Record<keyof PortalServiceSettings, Partial<PortalServiceSetting> | null>> | null;
+  }> | null;
+  offices: (Omit<Office, "id" | "contacts" | "photos" | "mapQuery" | "hours"> & {
+    _id: string;
+    mapQuery?: string | null;
+    hours?: string[] | null;
+    contacts?: ContactPoint[] | null;
+    photos?: SanityPhoto[] | null;
+  })[];
+  ticker: SiteContent["ticker"];
+  tickerPosts?: { kind?: string | null; title: string; slug: string }[] | null;
+  banners: (Omit<Banner, "id"> & { _id: string })[];
+  destinations: DestinationCard[];
+  services: (Omit<Service, "slug"> & { slug?: string | null })[];
+  openNow: OpenNowItem[];
+  onshore: SiteContent["onshore"];
+  team: SiteContent["team"];
+  stories: Story[] | null;
+  reviews?: Review[] | null;
+  posts: PostCard[] | null;
+  nextEvent: PostCard | null;
+};
+
+/**
+ * All site content. Comes from the content panel (/eduspherepanel) once its Website settings exist;
+ * before the old content area's content was copied there, from the old content area (Sanity);
+ * and without either, the built-in defaults keep the site complete.
+ */
+export async function getSiteContent(): Promise<SiteContent> {
+  const data = ((await cmsSite()) as QueryResult | null) ?? (await sanityQuery<QueryResult>(SITE_QUERY));
+  if (!data?.settings) return defaults();
+
+  const fallback = defaults();
+  const s = data.settings;
+  return {
+    fromCms: true,
+    companyName: s.companyName || fallback.companyName,
+    legalName: s.legalName || s.companyName || fallback.legalName,
+    tagline: s.tagline || fallback.tagline,
+    description: s.description || fallback.description,
+    whatsappNumber: s.whatsappNumber ? digits(s.whatsappNumber) : fallback.whatsappNumber,
+    whatsappMessage: s.whatsappMessage || fallback.whatsappMessage,
+    contacts: s.contacts ?? [],
+    socialLinks: (s.socialLinks ?? []).filter((l) => l.url),
+    instagramPosts: instagramLinks(s.instagramPosts),
+    hero: {
+      eyebrow: s.heroEyebrow ?? fallback.hero.eyebrow,
+      titleLine1: s.heroTitleLine1 || fallback.hero.titleLine1,
+      titleLine2: s.heroTitleLine2 ?? fallback.hero.titleLine2,
+      intro: s.heroIntro ?? fallback.hero.intro,
+      note: s.heroNote ?? fallback.hero.note,
+    },
+    stats: s.stats?.length ? s.stats : defaultStats((data.destinations ?? []).length || fallback.destinations.length, (data.services ?? []).length || fallback.services.length),
+    intro: introSettings(s.intro),
+    sections: { ...defaultSections, ...(s.sections ?? {}) },
+    portalServices: portalServiceSettings(s.portalServices),
+    offices: (data.offices ?? []).map((o) => ({
+      ...o,
+      id: o._id,
+      mapQuery: o.mapQuery || [o.legalName, ...o.addressLines].filter(Boolean).join(", "),
+      hours: o.hours ?? [],
+      contacts: o.contacts ?? [],
+      photos: (o.photos ?? []).filter((p) => p?.asset?.url),
+    })),
+    ticker: [
+      ...(data.tickerPosts ?? []).map((p) => ({ tag: p.kind === "event" ? "Event" : "News", text: p.title, link: `/news/${p.slug}` })),
+      ...(data.ticker ?? []),
+    ],
+    banners: (data.banners ?? []).map((b) => ({ ...hasImage(b), id: b._id })),
+    destinations: (data.destinations ?? [])
+      .filter((d) => d.id)
+      .map((d) => ({ ...d, countries: d.countries?.length ? d.countries : (destinationDetails[d.id]?.countries ?? null) })),
+    services: (data.services ?? []).map((sv) => ({ ...sv, slug: sv.slug || slugify(sv.title) })),
+    openNow: data.openNow ?? [],
+    onshore: data.onshore ?? [],
+    team: (data.team ?? []).map(hasPhoto),
+    stories: (data.stories ?? []).map(hasPhoto),
+    reviews: data.reviews ?? [],
+    posts: (data.posts ?? []).map(hasImage),
+    nextEvent: data.nextEvent ? hasImage(data.nextEvent) : null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Inner pages                                                         */
+/* ------------------------------------------------------------------ */
+
+export type Destination = DestinationCard & {
+  livingCosts?: string | null;
+  intro: string;
+  highlights: string[];
+  popularCourses: string[];
+  visaSteps: string[];
+  postStudyWork: string;
+  officialLinks: { label: string; url: string }[];
+  lastChecked?: string | null;
+  faqs: { question: string; answer: string }[];
+  heroImage?: SanityPhoto | null;
+};
+
+export type ServiceFull = Service & { steps: string[]; included: string[] };
+
+export type Library = {
+  destinations: Destination[];
+  services: ServiceFull[];
+  stories: Story[];
+  reviews: Review[];
+  posts: PostCard[];
+  faqs: { question: string; answer: string; category?: string | null }[];
+  universities: { _id: string; name: string; flag: string; city?: string | null; website?: string | null; courses?: string[] | null; partner?: boolean | null }[];
+  scholarships: {
+    _id: string;
+    title: string;
+    kind?: "scholarship" | "loan" | null;
+    provider?: string | null;
+    flag?: string | null;
+    amount?: string | null;
+    eligibility?: string | null;
+    deadline?: string | null;
+    officialLink: string;
+    lastChecked: string;
+  }[];
+};
+
+const orList = <T,>(v: T[] | null | undefined, fb: T[]) => (v && v.length ? v : fb);
+
+function fullDestination(d: Partial<Destination> & DestinationCard): Destination {
+  const fb = destinationDetails[d.id];
+  return {
+    ...d,
+    intro: d.intro || fb?.intro || d.summary,
+    highlights: orList(d.highlights, fb?.highlights ?? []),
+    popularCourses: orList(d.popularCourses, fb?.popularCourses ?? []),
+    countries: orList(d.countries ?? null, fb?.countries ?? []),
+    visaSteps: orList(d.visaSteps, fb?.visaSteps ?? []),
+    postStudyWork: d.postStudyWork || fb?.postStudyWork || "",
+    officialLinks: d.officialLinks ?? [],
+    faqs: orList(d.faqs, destinationFaqs(d.name === "United Kingdom" ? "the UK" : d.name === "United States" ? "the USA" : d.name)),
+    heroImage: d.heroImage?.asset?.url ? d.heroImage : null,
+  };
+}
+
+function fullService(sv: Partial<ServiceFull> & { title: string; description: string }): ServiceFull {
+  const slug = sv.slug || slugify(sv.title);
+  const fb = serviceDetails.find((x) => x.slug === slug || x.title === sv.title);
+  return {
+    title: sv.title,
+    slug,
+    description: sv.description,
+    icon: sv.icon ?? fb?.icon,
+    steps: orList(sv.steps, fb?.steps ?? []),
+    included: orList(sv.included, fb?.included ?? []),
+  };
+}
+
+export async function getLibrary(): Promise<Library> {
+  const data =
+    ((await cmsLibrary()) as (Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }) | null) ??
+    (await sanityQuery<Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }>(LIBRARY_QUERY));
+  const site = await getSiteContent();
+  const destinations = data?.destinations?.length
+    ? data.destinations.filter((d) => d.id).map(fullDestination)
+    : site.destinations.map((d) => fullDestination(d));
+  const services = data?.services?.length ? data.services.map(fullService) : serviceDetails.map(fullService);
+  return {
+    destinations,
+    services,
+    stories: (data?.stories ?? []).map(hasPhoto),
+    reviews: data?.reviews ?? [],
+    posts: (data?.posts ?? []).map(hasImage),
+    faqs: data?.faqs?.length ? data.faqs : defaultFaqs,
+    universities: data?.universities ?? [],
+    scholarships: data?.scholarships ?? [],
+  };
+}
+
+export type Post = PostCard & { body?: PortableTextBlock[] | string | null; sourceLink?: string | null };
+
+export async function getPost(slug: string): Promise<Post | null> {
+  const fromPanel = await cmsPost(slug);
+  const p = fromPanel !== undefined ? (fromPanel as Post | null) : await sanityQuery<Post | null>(POST_QUERY, { slug });
+  return p ? hasImage(p) : null;
+}
+
+export { telHref, whatsappHref } from "./links";
+export type { Review } from "@/lib/cms/store";
+
+/** Instagram post and reel links, cleaned: https://www.instagram.com/p/ABC123/ (at most 6) */
+function instagramLinks(raw?: string[] | null) {
+  const out: string[] = [];
+  for (const u of raw ?? []) {
+    const m = String(u).match(/^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]+)/);
+    if (m && !out.includes(`https://www.instagram.com/${m[1]}/${m[2]}/`)) out.push(`https://www.instagram.com/${m[1]}/${m[2]}/`);
+  }
+  return out.slice(0, 6);
+}
+
+function portalServiceSettings(raw?: Partial<Record<keyof PortalServiceSettings, Partial<PortalServiceSetting> | null>> | null): PortalServiceSettings {
+  const out = { ...defaultPortalServices };
+  for (const key of Object.keys(out) as (keyof PortalServiceSettings)[]) {
+    const r = raw?.[key];
+    if (!r) continue;
+    out[key] = {
+      show: r.show ?? out[key].show,
+      price: (r.price ?? "").trim(),
+      includes: (r.includes ?? []).map((x) => x.trim()).filter(Boolean),
+    };
+  }
+  return out;
+}
+#==EDU:FILE src/lib/eligibility.ts
+import { destinationName } from "./destinations";
+
+/**
+ * Indicative eligibility: typical entry requirements for Indian students, by country and
+ * study level, and a quick check of a student's marks and English score against them.
+ * These are typical ranges, not any one university's rules: the counsellor confirms
+ * with each university. Shared by the eligibility check, the apply form and university pages.
+ */
+
+export const QUALIFICATIONS = [
+  { id: "12th", label: "12th (PUC / higher secondary)" },
+  { id: "diploma", label: "Diploma" },
+  { id: "bachelor3", label: "Bachelor's (3 years)" },
+  { id: "bachelor4", label: "Bachelor's (4 years, e.g. BE / BTech)" },
+  { id: "master", label: "Master's" },
+] as const;
+export type QualificationId = (typeof QUALIFICATIONS)[number]["id"];
+export const qualificationLabel = (id: string) => QUALIFICATIONS.find((q) => q.id === id)?.label ?? id;
+
+export const SCORE_SCALES = [
+  { id: "percent", label: "Percentage", max: 100, step: "0.1" },
+  { id: "cgpa10", label: "CGPA out of 10", max: 10, step: "0.01" },
+  { id: "cgpa4", label: "GPA out of 4", max: 4, step: "0.01" },
+] as const;
+
+export const ENGLISH_TESTS = [
+  { id: "ielts", label: "IELTS", max: 9, step: "0.5" },
+  { id: "pte", label: "PTE Academic", max: 90, step: "1" },
+  { id: "toefl", label: "TOEFL iBT", max: 120, step: "1" },
+  { id: "duolingo", label: "Duolingo English Test", max: 160, step: "5" },
+  { id: "none", label: "Not taken yet", max: 0, step: "1" },
+] as const;
+export const englishLabel = (id: string) => ENGLISH_TESTS.find((t) => t.id === id)?.label ?? id;
+
+/** Portal names for the same things (student_profiles.academic_history and test_scores) */
+export const PORTAL_QUALIFICATION: Record<string, string> = {
+  "12th": "12th",
+  diploma: "Diploma",
+  bachelor3: "Bachelor's",
+  bachelor4: "Bachelor's",
+  master: "Master's",
+};
+export const PORTAL_TEST: Record<string, string> = { ielts: "IELTS", pte: "PTE", toefl: "TOEFL", duolingo: "Duolingo" };
+export const PORTAL_LEVEL: Record<string, string> = {
+  foundation: "Foundation or diploma",
+  diploma: "Foundation or diploma",
+  bachelor: "Undergraduate",
+  pgcert: "Postgraduate",
+  master: "Postgraduate",
+  doctorate: "PhD",
+};
+
+export type Rule = {
+  /** usual minimum, as a percentage */
+  min: number;
+  /** what the better-known universities usually ask for */
+  competitive: number;
+  /** IELTS overall */
+  ielts: number;
+  /** lowest band, IELTS */
+  band: number;
+  needs: QualificationId[];
+  notes?: string[];
+};
+
+export const UG: QualificationId[] = ["12th", "diploma", "bachelor3", "bachelor4", "master"];
+export const PG: QualificationId[] = ["bachelor3", "bachelor4", "master"];
+
+/**
+ * Typical requirements (the built-in defaults). Levels: foundation, diploma, bachelor, pgcert, master, doctorate.
+ * Changes made in the content panel (Eligibility rules) are passed in as `rules` (src/lib/cms/rules.ts).
+ */
+export type Rules = Record<string, Record<string, Rule>>;
+export const DEFAULT_RULES: Rules = {
+  uk: {
+    foundation: { min: 50, competitive: 60, ielts: 5.0, band: 4.5, needs: UG },
+    diploma: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    bachelor: { min: 60, competitive: 80, ielts: 6.0, band: 5.5, needs: UG },
+    pgcert: { min: 50, competitive: 60, ielts: 6.0, band: 5.5, needs: PG },
+    master: { min: 55, competitive: 65, ielts: 6.5, band: 6.0, needs: PG, notes: ["Many UK universities accept a 3-year bachelor's degree for a master's."] },
+    doctorate: { min: 60, competitive: 70, ielts: 6.5, band: 6.0, needs: ["master", "bachelor4"], notes: ["A PhD also needs a research proposal and a supervisor."] },
+  },
+  australia: {
+    foundation: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    diploma: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    bachelor: { min: 60, competitive: 75, ielts: 6.0, band: 6.0, needs: UG },
+    pgcert: { min: 50, competitive: 60, ielts: 6.5, band: 6.0, needs: PG },
+    master: { min: 55, competitive: 65, ielts: 6.5, band: 6.0, needs: PG },
+    doctorate: { min: 65, competitive: 75, ielts: 6.5, band: 6.0, needs: ["master", "bachelor4"], notes: ["A PhD also needs a research proposal and a supervisor."] },
+  },
+  usa: {
+    foundation: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    diploma: { min: 50, competitive: 60, ielts: 6.0, band: 5.5, needs: UG, notes: ["In the USA this is usually an associate degree at a community college."] },
+    bachelor: { min: 65, competitive: 85, ielts: 6.5, band: 6.0, needs: UG, notes: ["Some universities ask for the SAT or ACT; many are test-optional."] },
+    pgcert: { min: 55, competitive: 65, ielts: 6.5, band: 6.0, needs: PG },
+    master: {
+      min: 60,
+      competitive: 70,
+      ielts: 6.5,
+      band: 6.0,
+      needs: PG,
+      notes: ["Most US master's programmes expect 16 years of education (a 4-year bachelor's).", "Some programmes ask for the GRE or GMAT."],
+    },
+    doctorate: { min: 65, competitive: 75, ielts: 7.0, band: 6.5, needs: ["master", "bachelor4"], notes: ["Most PhD programmes ask for the GRE."] },
+  },
+  canada: {
+    foundation: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    diploma: { min: 55, competitive: 65, ielts: 6.0, band: 5.5, needs: UG, notes: ["Colleges in Canada offer diplomas that can lead to a post-graduation work permit."] },
+    bachelor: { min: 65, competitive: 80, ielts: 6.5, band: 6.0, needs: UG },
+    pgcert: { min: 50, competitive: 60, ielts: 6.5, band: 6.0, needs: PG, notes: ["Postgraduate certificates at colleges are a popular route after a bachelor's."] },
+    master: { min: 65, competitive: 75, ielts: 6.5, band: 6.0, needs: PG, notes: ["Many Canadian universities expect a 4-year bachelor's for a master's."] },
+    doctorate: { min: 70, competitive: 80, ielts: 7.0, band: 6.5, needs: ["master"] },
+  },
+  "new-zealand": {
+    foundation: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    diploma: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    bachelor: { min: 60, competitive: 75, ielts: 6.0, band: 5.5, needs: UG },
+    pgcert: { min: 55, competitive: 60, ielts: 6.5, band: 6.0, needs: PG },
+    master: { min: 60, competitive: 65, ielts: 6.5, band: 6.0, needs: PG },
+    doctorate: { min: 65, competitive: 75, ielts: 6.5, band: 6.0, needs: ["master", "bachelor4"] },
+  },
+  europe: {
+    foundation: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
+    diploma: { min: 55, competitive: 65, ielts: 6.0, band: 5.5, needs: UG },
+    bachelor: {
+      min: 65,
+      competitive: 80,
+      ielts: 6.0,
+      band: 5.5,
+      needs: UG,
+      notes: ["Public universities in Germany usually ask for a foundation year (Studienkolleg) or a year of university in India after the 12th."],
+    },
+    pgcert: { min: 55, competitive: 65, ielts: 6.0, band: 5.5, needs: PG },
+    master: { min: 60, competitive: 70, ielts: 6.5, band: 6.0, needs: PG, notes: ["Many European master's programmes are taught in English; some ask for the local language."] },
+    doctorate: { min: 65, competitive: 75, ielts: 6.5, band: 6.0, needs: ["master"] },
+  },
+};
+
+export function requirements(country: string, level: string, rules: Rules = DEFAULT_RULES) {
+  return rules[country]?.[level] ?? rules.uk?.[level] ?? DEFAULT_RULES[country]?.[level] ?? DEFAULT_RULES.uk[level] ?? null;
+}
+
+/** "Bachelor's degree with 55 to 65% · IELTS 6.5 (no band below 6.0)" */
+export function requirementText(country: string, level: string, rules: Rules = DEFAULT_RULES) {
+  const r = requirements(country, level, rules);
+  if (!r) return null;
+  const needs = r.needs.includes("12th") ? "12th (PUC) or equivalent" : r.needs.length === 1 && r.needs[0] === "master" ? "a master's degree" : "a bachelor's degree";
+  return {
+    academic: `${needs[0].toUpperCase()}${needs.slice(1)}, usually ${r.min}% or more (${r.competitive}%+ for the better-known universities)`,
+    english: `IELTS ${r.ielts.toFixed(1)} overall, no band below ${r.band.toFixed(1)} (or PTE ${toPte(r.ielts)}, TOEFL ${toToefl(r.ielts)}, Duolingo ${toDuolingo(r.ielts)})`,
+    notes: r.notes ?? [],
+  };
+}
+
+/** Rough conversions to a percentage (CBSE's ×9.5 for a 10-point CGPA) */
+export function toPercent(score: number, scale: string) {
+  if (!(score > 0)) return 0;
+  if (scale === "cgpa10") return Math.min(100, score * 9.5);
+  if (scale === "cgpa4") return Math.min(100, score * 25);
+  return Math.min(100, score);
+}
+
+/** Approximate IELTS equivalents, from the test makers' published comparison tables */
+const PTE = [[36, 5.0], [42, 5.5], [50, 6.0], [58, 6.5], [65, 7.0], [73, 7.5], [79, 8.0], [84, 8.5]] as const;
+const TOEFL = [[35, 5.0], [46, 5.5], [60, 6.0], [79, 6.5], [94, 7.0], [102, 7.5], [110, 8.0], [115, 8.5]] as const;
+const DUOLINGO = [[75, 5.0], [85, 5.5], [95, 6.0], [105, 6.5], [120, 7.0], [130, 7.5], [140, 8.0], [150, 8.5]] as const;
+const fromTable = (score: number, table: readonly (readonly [number, number])[]) => {
+  let out = 0;
+  for (const [min, band] of table) if (score >= min) out = band;
+  return out;
+};
+const toTable = (ielts: number, table: readonly (readonly [number, number])[]) => table.find(([, band]) => band >= ielts)?.[0] ?? table[table.length - 1][0];
+const toPte = (ielts: number) => toTable(ielts, PTE);
+const toToefl = (ielts: number) => toTable(ielts, TOEFL);
+const toDuolingo = (ielts: number) => toTable(ielts, DUOLINGO);
+
+export function toIelts(test: string, score: number) {
+  if (!(score > 0)) return 0;
+  if (test === "ielts") return Math.min(9, score);
+  if (test === "pte") return fromTable(score, PTE);
+  if (test === "toefl") return fromTable(score, TOEFL);
+  if (test === "duolingo") return fromTable(score, DUOLINGO);
+  return 0;
+}
+
+export type EligibilityInput = {
+  country: string;
+  /** Europe: the country chosen, for the wording (the rules are Europe-wide) */
+  place?: string;
+  level: string;
+  qualification: string;
+  score: number;
+  scale: string;
+  passingYear: number;
+  test: string;
+  testScore: number;
+  backlogs: number;
+};
+
+export type Verdict = "strong" | "good" | "possible" | "pathway" | "not_yet";
+export type EligibilityResult = {
+  verdict: Verdict;
+  headline: string;
+  summary: string;
+  points: { ok: boolean | null; text: string }[];
+  /** a better-fitting level to suggest, when the chosen one doesn't fit */
+  suggestLevel?: string;
+};
+
+const LEVEL_NAMES: Record<string, string> = {
+  foundation: "a foundation programme",
+  diploma: "a diploma",
+  bachelor: "a bachelor's degree",
+  pgcert: "a postgraduate diploma",
+  master: "a master's degree",
+  doctorate: "a PhD",
+};
+
+export function checkEligibilityRules(input: EligibilityInput, thisYear: number, rules: Rules = DEFAULT_RULES): EligibilityResult | null {
+  const r = requirements(input.country, input.level, rules);
+  if (!r) return null;
+  const pct = Math.round(toPercent(input.score, input.scale) * 10) / 10;
+  const ielts = input.test === "none" ? 0 : toIelts(input.test, input.testScore);
+  const points: EligibilityResult["points"] = [];
+  const wants = LEVEL_NAMES[input.level] ?? "this level";
+
+  // Wrong starting point: e.g. a master's straight after the 12th
+  if (!r.needs.includes(input.qualification as QualificationId)) {
+    const suggest = r.needs.includes("master") && !r.needs.includes("bachelor3") ? (input.qualification === "12th" || input.qualification === "diploma" ? "bachelor" : "master") : "bachelor";
+    return {
+      verdict: "not_yet",
+      headline: `${wants[0].toUpperCase()}${wants.slice(1)} needs a different qualification`,
+      summary: `For ${wants} you usually need ${r.needs.includes("12th") ? "the 12th" : r.needs.length === 1 ? "a master's degree" : "a bachelor's degree"} first. Your counsellor can suggest the right route.`,
+      points: [{ ok: false, text: `Your highest qualification: ${qualificationLabel(input.qualification)}` }],
+      suggestLevel: suggest !== input.level ? suggest : undefined,
+    };
+  }
+
+  if (pct >= r.competitive) points.push({ ok: true, text: `Your ${pct}% meets what the better-known universities usually ask for (${r.competitive}%+).` });
+  else if (pct >= r.min) points.push({ ok: true, text: `Your ${pct}% meets the usual minimum (${r.min}%). Some top universities ask for ${r.competitive}% or more.` });
+  else if (pct >= r.min - 5) points.push({ ok: null, text: `Your ${pct}% is just under the usual minimum (${r.min}%). Some universities accept it, especially with good English scores or work experience.` });
+  else points.push({ ok: false, text: `Your ${pct}% is under the usual minimum (${r.min}%).` });
+
+  if (!ielts) points.push({ ok: null, text: `You'll need an English test: usually IELTS ${r.ielts.toFixed(1)} overall (or PTE ${toPte(r.ielts)}). We can help you prepare.` });
+  else if (ielts >= r.ielts) points.push({ ok: true, text: `Your English score (about IELTS ${ielts.toFixed(1)}) meets the usual ${r.ielts.toFixed(1)}. Check that no band is below ${r.band.toFixed(1)}.` });
+  else if (ielts >= r.ielts - 0.5) points.push({ ok: null, text: `Your English score (about IELTS ${ielts.toFixed(1)}) is just under the usual ${r.ielts.toFixed(1)}. Some universities accept it, or offer a short English course first.` });
+  else points.push({ ok: false, text: `Your English score (about IELTS ${ielts.toFixed(1)}) is under the usual ${r.ielts.toFixed(1)}. A retake or a pre-sessional English course would help.` });
+
+  const pg = ["pgcert", "master", "doctorate"].includes(input.level);
+  if (input.backlogs > 0) {
+    const limit = input.country === "uk" ? 10 : input.country === "usa" ? 8 : 5;
+    points.push(
+      input.backlogs <= limit
+        ? { ok: true, text: `${input.backlogs} backlog${input.backlogs === 1 ? "" : "s"}: accepted by many universities in ${(input.place || countryShort(input.country))}.` }
+        : { ok: null, text: `${input.backlogs} backlogs: some universities limit backlogs, so we'll shortlist ones that accept your record.` },
+    );
+  }
+
+  const gap = input.passingYear ? thisYear - input.passingYear : 0;
+  if (gap > (pg ? 5 : 2)) points.push({ ok: null, text: `A ${gap}-year gap since you finished: work experience or other activity helps explain it.` });
+  if (input.country === "usa" && input.level === "master" && input.qualification === "bachelor3")
+    points.push({ ok: null, text: "A 3-year bachelor's: some US universities accept it, others ask for 16 years of education." });
+
+  const academic = pct >= r.competitive ? 2 : pct >= r.min ? 1 : pct >= r.min - 5 ? 0 : -1;
+  const english = !ielts ? 1 : ielts >= r.ielts ? 2 : ielts >= r.ielts - 0.5 ? 0 : -1;
+  let verdict: Verdict;
+  if (academic === 2 && english >= 1) verdict = "strong";
+  else if (academic >= 1 && english >= 0) verdict = "good";
+  else if (academic >= 0) verdict = "possible";
+  else verdict = "pathway";
+
+  const where = (input.place || countryShort(input.country));
+  const copy: Record<Verdict, [string, string]> = {
+    strong: [`You look a strong fit for ${wants} in ${where}`, "Your marks fit a wide range of universities, including better-known ones."],
+    good: [`You look eligible for ${wants} in ${where}`, "Your profile fits the usual requirements at many universities."],
+    possible: [`You could be eligible for ${wants} in ${where}`, "Some universities would consider your profile. Your counsellor can shortlist the ones that fit."],
+    pathway: [`${where} is possible with the right route`, "A foundation, diploma or pathway programme can lead to the degree you want."],
+    not_yet: ["", ""],
+  };
+  return {
+    verdict,
+    headline: copy[verdict][0],
+    summary: `${copy[verdict][1]}${!ielts ? " You'll also need an English test score." : ""}`,
+    points: [...points, ...(r.notes ?? []).map((text) => ({ ok: null, text }))],
+    suggestLevel: verdict === "pathway" ? (pg ? "pgcert" : "foundation") : undefined,
+  };
+}
+
+const SHORT: Record<string, string> = { uk: "the UK", usa: "the USA", australia: "Australia", canada: "Canada", "new-zealand": "New Zealand", europe: "Europe" };
+export const countryShort = (id: string) => SHORT[id] ?? destinationName(id);
+#==EDU:FILE src/lib/portal/email.ts
+import "server-only";
+import { appendFile } from "node:fs/promises";
+import { Resend } from "resend";
+import { siteOrigin } from "@/lib/supabase/env";
+
+/**
+ * Portal emails, sent with Resend. Until RESEND_API_KEY and EMAIL_FROM are set they are
+ * only written to the server log, so nothing breaks before the domain is verified.
+ * (Sign-up verification and password reset emails are sent by Supabase itself.)
+ */
+
+type Email = {
+  to: string | string[];
+  subject: string;
+  heading: string;
+  lines: string[];
+  button?: { label: string; path: string };
+  replyTo?: string;
+};
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function renderEmail({ heading, lines, button }: Email) {
+  const url = button ? `${siteOrigin()}${button.path}` : "";
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f7fa;font-family:Montserrat,Segoe UI,Arial,sans-serif;color:#111">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7fa;padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden">
+<tr><td style="background:#0d2236;padding:20px 28px;color:#fff;font-weight:800;font-size:17px;letter-spacing:.02em">Edusphere <span style="color:#5cc0cf">Overseas</span></td></tr>
+<tr><td style="padding:28px">
+<h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;color:#0d2236">${esc(heading)}</h1>
+${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#333">${esc(l)}</p>`).join("")}
+${button ? `<p style="margin:22px 0 6px"><a href="${esc(url)}" style="display:inline-block;background:#449aa8;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">${esc(button.label)}</a></p>` : ""}
+</td></tr>
+<tr><td style="padding:16px 28px 24px;font-size:12px;line-height:1.5;color:#777;border-top:1px solid #eef1f4">You're receiving this because you have an account on the Edusphere Overseas student and parent portal.</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = [heading, "", ...lines, ...(button ? ["", `${button.label}: ${url}`] : [])].join("\n");
+  return { html, text };
+}
+
+export async function sendEmail(email: Email) {
+  const to = (Array.isArray(email.to) ? email.to : [email.to]).filter(Boolean);
+  if (!to.length) return;
+  const { html, text } = renderEmail(email);
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+
+  if (!key || !from) {
+    console.info(`[email] (not sent: no RESEND_API_KEY/EMAIL_FROM) to=${to.join(",")} subject="${email.subject}"`);
+    if (process.env.EMAIL_OUTBOX) {
+      await appendFile(process.env.EMAIL_OUTBOX, JSON.stringify({ to, subject: email.subject, text }) + "\n").catch(() => {});
+    }
+    return;
+  }
+  try {
+    const { error } = await new Resend(key).emails.send({ from, to, subject: email.subject, html, text, replyTo: email.replyTo });
+    if (error) console.error("[email] failed:", error.message);
+  } catch (error) {
+    console.error("[email] failed:", error instanceof Error ? error.message : error);
+  }
+}
+
+/** Where staff notifications go when a student has no counsellor yet. */
+export const staffInbox = () => process.env.STAFF_EMAIL ?? "";
+
+const shorten = (s: string, max = 280) => (s.length > max ? s.slice(0, max - 1) + "…" : s);
+
+// ---------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------
+
+export const emails = {
+  linkRequest: (to: string, parentName: string) =>
+    sendEmail({
+      to,
+      subject: `${parentName} asked to follow your application`,
+      heading: `${parentName} would like to follow your application`,
+      lines: [
+        `${parentName} has asked to link to your Edusphere portal account as your parent or guardian.`,
+        "If you approve, they can see your documents, application stages and service requests, upload documents and message your counsellor. You can remove them at any time.",
+        "If you don't know this person, decline the request.",
+      ],
+      button: { label: "Review the request", path: "/portal/family" },
+    }),
+
+  linkApproved: (to: string, studentName: string) =>
+    sendEmail({
+      to,
+      subject: `${studentName} approved your request`,
+      heading: "You're now linked",
+      lines: [`${studentName} approved your request. You can now follow their documents, applications and services in the portal.`],
+      button: { label: "Open the portal", path: "/portal" },
+    }),
+
+  serviceRequested: (to: string[], serviceTitle: string, studentName: string) =>
+    sendEmail({
+      to,
+      subject: `We've received your request: ${serviceTitle}`,
+      heading: "Request received",
+      lines: [
+        `Thank you. We've received the ${serviceTitle.toLowerCase()} request for ${studentName}.`,
+        "Our team will confirm the next steps. You'll get an email each time the status changes, and you can message us from the request page.",
+      ],
+      button: { label: "View the request", path: "/portal/services" },
+    }),
+
+  staffServiceRequested: (to: string, serviceTitle: string, studentName: string, summary: string, path = "/edusphereuser") =>
+    sendEmail({
+      to,
+      subject: `New request: ${serviceTitle} for ${studentName}`,
+      heading: `New ${serviceTitle.toLowerCase()} request`,
+      lines: [`${studentName} requested ${serviceTitle.toLowerCase()}.`, summary].filter(Boolean),
+      button: { label: "Open in the staff dashboard", path },
+    }),
+
+  newMessageForStaff: (to: string, studentName: string, preview: string, path = "/edusphereuser") =>
+    sendEmail({
+      to,
+      subject: `New portal message about ${studentName}`,
+      heading: `New message about ${studentName}`,
+      lines: [shorten(preview)],
+      button: { label: "Reply in the staff dashboard", path },
+    }),
+
+  // Sent from the staff dashboard
+  newMessageForFamily: (to: string[], senderName: string, preview: string, path: string) =>
+    sendEmail({
+      to,
+      subject: `New message from ${senderName} at Edusphere`,
+      heading: `${senderName} sent you a message`,
+      lines: [shorten(preview), "Reply in the portal so your counsellor and linked family members all see it."],
+      button: { label: "Read and reply", path },
+    }),
+
+  documentDecision: (to: string[], documentName: string, approved: boolean, reason?: string | null) =>
+    sendEmail({
+      to,
+      subject: approved ? `Approved: ${documentName}` : `Please upload ${documentName} again`,
+      heading: approved ? `${documentName} is approved` : `${documentName} needs a new upload`,
+      lines: approved
+        ? ["Your counsellor has checked and approved this document."]
+        : ["Your counsellor has asked for a new upload of this document.", reason ? `Reason: ${reason}` : ""].filter(Boolean),
+      button: { label: "Open your documents", path: "/portal/documents" },
+    }),
+
+  stageChanged: (to: string[], university: string, stage: string) =>
+    sendEmail({
+      to,
+      subject: `${university}: ${stage}`,
+      heading: `Your application moved to "${stage}"`,
+      lines: [`Your application to ${university} is now at the "${stage}" stage.`],
+      button: { label: "Open your tracker", path: "/portal/applications" },
+    }),
+
+  serviceStatus: (to: string[], serviceTitle: string, status: string) =>
+    sendEmail({
+      to,
+      subject: `${serviceTitle}: ${status}`,
+      heading: `${serviceTitle}: ${status}`,
+      lines: [`Your ${serviceTitle.toLowerCase()} request is now "${status}".`],
+      button: { label: "View the request", path: "/portal/services" },
+    }),
+};
+#==EDU:FILE src/lib/portal/storage.ts
+import "server-only";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { ALLOWED_TYPES, MAX_FILE_BYTES } from "./journey";
+
+/**
+ * Private document storage in Cloudflare R2 (any S3-compatible store works locally).
+ * Files are never public: uploads and downloads use signed links that expire in minutes.
+ */
+
+export const bucket = () => process.env.R2_BUCKET ?? "";
+
+export const storageConfigured = () =>
+  Boolean(bucket() && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && (process.env.R2_ENDPOINT || process.env.R2_ACCOUNT_ID));
+
+let s3: S3Client | null = null;
+/** The storage client (website files and careers use it too: src/lib/cms/media.ts) */
+export function client() {
+  if (!storageConfigured()) throw new Error("Document storage is not configured");
+  s3 ??= new S3Client({
+    region: "auto",
+    endpoint: process.env.R2_ENDPOINT || `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    forcePathStyle: true,
+    credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID!, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY! },
+    // R2 rejects the extra checksum headers newer SDKs add to signed browser uploads
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+  });
+  return s3;
+}
+
+/** Letters, digits, dot, dash and underscore only; keeps the extension. */
+export function safeFileName(name: string, mime: string) {
+  const ext = mime === "application/pdf" ? "pdf" : mime === "image/png" ? "png" : "jpg";
+  const base = name
+    .normalize("NFKD")
+    .replace(/\.[^.]*$/, "")
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 80);
+  return `${base || "document"}.${ext}`;
+}
+
+export const objectKey = (studentId: string, documentId: string, fileName: string) => `students/${studentId}/${documentId}/${fileName}`;
+
+/** A link the browser uses to send one file, valid for 10 minutes. Type and size are part of the signature. */
+export async function signedUploadUrl(key: string, mime: string, size: number) {
+  return getSignedUrl(client(), new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: mime, ContentLength: size }), {
+    expiresIn: 600,
+    signableHeaders: new Set(["content-type", "content-length"]),
+  });
+}
+
+/** A link to open or download one file, valid for 5 minutes. */
+export async function signedDownloadUrl(key: string, fileName: string, mime: string, download = false) {
+  const disposition = `${download ? "attachment" : "inline"}; filename="${fileName.replace(/"/g, "")}"`;
+  return getSignedUrl(
+    client(),
+    new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentDisposition: disposition, ResponseContentType: mime }),
+    { expiresIn: 300 },
+  );
+}
+
+const MAGIC: Record<(typeof ALLOWED_TYPES)[number], (b: Uint8Array) => boolean> = {
+  "application/pdf": (b) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46, // %PDF
+  "image/png": (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+};
+
+/**
+ * After the browser says the upload finished: the file must exist, match the size and
+ * type that were signed, and really be a PDF, JPG or PNG (checked from its first bytes).
+ */
+export async function verifyUpload(key: string, mime: string, size: number): Promise<{ ok: true } | { ok: false; reason: string }> {
+  try {
+    const head = await client().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
+    if (!head.ContentLength || head.ContentLength !== size || head.ContentLength > MAX_FILE_BYTES) {
+      return { ok: false, reason: "The file size didn't match. Please try again." };
+    }
+    const part = await client().send(new GetObjectCommand({ Bucket: bucket(), Key: key, Range: "bytes=0-15" }));
+    const bytes = new Uint8Array(await part.Body!.transformToByteArray());
+    const check = MAGIC[mime as keyof typeof MAGIC];
+    if (!check || !check(bytes)) return { ok: false, reason: "That file isn't a real PDF, JPG or PNG." };
+    return { ok: true };
+  } catch (error) {
+    const name = (error as { name?: string })?.name;
+    if (name === "NotFound" || name === "NoSuchKey") return { ok: false, reason: "The upload didn't arrive. Please try again." };
+    throw error;
+  }
+}
+
+export async function deleteObject(key: string) {
+  await client().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+}
+#==EDU:FILE src/lib/staff/careers.ts
+/** Job application stages, shown in the staff area's Careers pages */
+export const APPLICATION_STATUS = [
+  { key: "new", label: "New", tone: "amber" },
+  { key: "shortlisted", label: "Shortlisted", tone: "teal" },
+  { key: "interview", label: "Interview", tone: "teal" },
+  { key: "offered", label: "Offered", tone: "green" },
+  { key: "hired", label: "Hired", tone: "green" },
+  { key: "rejected", label: "Not taken forward", tone: "slate" },
+] as const;
+
+export const applicationStatus = (key: string) => APPLICATION_STATUS.find((s) => s.key === key) ?? APPLICATION_STATUS[0];
+#==EDU:FILE src/lib/staff/context.ts
+import "server-only";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { createClient } from "@/lib/supabase/server";
+import type { Tables } from "@/lib/supabase/database.types";
+
+export type Person = Pick<Tables<"profiles">, "id" | "full_name" | "email" | "phone" | "role">;
+
+export const STAFF_ROLES = ["admin", "counsellor"] as const;
+export const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin",
+  counsellor: "Counsellor",
+  editor: "Content editor",
+  student: "Student",
+  parent: "Parent",
+};
+
+export const displayName = (p?: Pick<Person, "full_name" | "email"> | null) => (p ? p.full_name || p.email : "");
+
+const loadStaff = cache(async () => {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return null;
+  const { data: profile } = await supabase.from("profiles").select("id, full_name, email, phone, role").eq("id", userId).single();
+  if (!profile) return null;
+  const role = profile.role ?? "";
+  return {
+    supabase,
+    userId,
+    profile,
+    role,
+    allowed: role === "admin" || role === "counsellor",
+    isAdmin: role === "admin",
+    firstName: (profile.full_name || profile.email).split(/[\s@]/)[0],
+  };
+});
+
+/**
+ * The signed-in staff member (looked up once per request). Admins see every student;
+ * counsellors see the students assigned to them. The database access rules enforce this
+ * on every query, so these pages only decide what to show.
+ */
+export async function getStaff(path = "/edusphereuser") {
+  const staff = await loadStaff();
+  if (!staff) redirect(`/sign-in?next=${encodeURIComponent(path)}`);
+  return staff;
+}
+
+export type Staff = Awaited<ReturnType<typeof getStaff>>;
+
+/** Staff members (for "assigned to" lists and names). Staff may see each other's profiles. */
+export async function loadTeam(s: Staff) {
+  const { data } = await s.supabase
+    .from("profiles")
+    .select("id, full_name, email, phone, role")
+    .in("role", ["admin", "counsellor", "editor"])
+    .order("full_name");
+  return (data ?? []) as Person[];
+}
+
+/** Profiles by id, for showing names next to records. */
+export async function loadPeople(s: Staff, ids: (string | null | undefined)[]) {
+  const unique = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!unique.length) return new Map<string, Person>();
+  const { data } = await s.supabase.from("profiles").select("id, full_name, email, phone, role").in("id", unique);
+  return new Map((data ?? []).map((p) => [p.id, p as Person]));
+}
+
+export function ageFrom(dob: string | null | undefined) {
+  if (!dob) return null;
+  const d = new Date(dob + "T00:00:00Z");
+  const now = new Date();
+  let age = now.getUTCFullYear() - d.getUTCFullYear();
+  const m = now.getUTCMonth() - d.getUTCMonth();
+  if (m < 0 || (m === 0 && now.getUTCDate() < d.getUTCDate())) age--;
+  return age;
+}
+
+/** Offices a student or enquiry can belong to. Add London here when it opens. */
+export const OFFICES = [{ key: "mangalore", label: "Mangaluru" }] as const;
+export const officeLabel = (key: string | null | undefined) => OFFICES.find((o) => o.key === key)?.label ?? key ?? "";
+
+export const LEAD_STATUSES = [
+  { key: "new", label: "New" },
+  { key: "contacted", label: "Contacted" },
+  { key: "converted", label: "Became a student" },
+  { key: "closed", label: "Closed" },
+] as const;
+
+export const LEAD_SOURCES: Record<string, string> = {
+  website_enquiry: "Website enquiry",
+  portal_signup: "Portal sign-up",
+  booking: "Consultation booking",
+  programme: "Programme enquiry",
+  course_finder: "Website application",
+  eligibility_check: "Eligibility check",
+  service_request: "Service request",
+};
+
+export const APPLICATION_STATUSES = [
+  { key: "active", label: "Active" },
+  { key: "withdrawn", label: "Withdrawn" },
+  { key: "unsuccessful", label: "Unsuccessful" },
+] as const;
+
+export const PAYMENT_STATUSES = [
+  { key: "not_required", label: "No payment" },
+  { key: "awaiting", label: "Awaiting payment" },
+  { key: "confirmed", label: "Payment confirmed" },
+] as const;
+
+/** Activity log entries in plain words. */
+export const ACTION_LABEL: Record<string, string> = {
+  onboarded: "Joined the portal",
+  link_requested: "Parent link requested",
+  link_approved: "Parent link approved",
+  link_declined: "Parent link declined",
+  link_removed: "Parent link removed",
+  document_uploaded: "Uploaded a document",
+  document_approved: "Approved a document",
+  document_reupload: "Asked for a re-upload",
+  document_replaced: "Replaced a document",
+  document_deleted: "Deleted a document",
+  document_viewed: "Viewed a document",
+  document_downloaded: "Downloaded a document",
+  application_added: "Added an application",
+  application_stage: "Changed an application",
+  application_deleted: "Removed an application",
+  service_requested: "Requested a service",
+  service_status: "Updated a service request",
+  student_assigned: "Changed counsellor or office",
+  role_changed: "Changed a role",
+};
+#==EDU:FILE src/lib/staff/student.ts
+import "server-only";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { getStaff } from "./context";
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One student's record, once per request. Counsellors only get students assigned to them:
+ * the database returns nothing for anyone else, and the page shows "not found".
+ */
+export const getStudent = cache(async (id: string) => {
+  if (!uuid.test(id)) notFound();
+  const s = await getStaff(`/edusphereuser/students/${id}`);
+  if (!s.allowed) notFound();
+  const [{ data: profile }, { data: details }] = await Promise.all([
+    s.supabase.from("profiles").select("id, full_name, email, phone, role, created_at, onboarded_at, invited_by").eq("id", id).maybeSingle(),
+    s.supabase.from("student_profiles").select("*").eq("user_id", id).maybeSingle(),
+  ]);
+  if (!profile || !details || profile.role !== "student") notFound();
+  return { s, student: profile, details, name: profile.full_name || profile.email };
+});
+
+export type StudentRecord = Awaited<ReturnType<typeof getStudent>>;
+#==EDU:FILE src/lib/supabase/database.types.ts
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never;
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json;
+          operationName?: string;
+          query?: string;
+          variables?: Json;
+        };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+  public: {
+    Tables: {
+      activity_log: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          created_at: string;
+          details: NonNullable<Json>;
+          entity: string;
+          entity_id: string | null;
+          id: number;
+          student_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          created_at?: string;
+          details?: NonNullable<Json>;
+          entity: string;
+          entity_id?: string | null;
+          id?: never;
+          student_id?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          created_at?: string;
+          details?: NonNullable<Json>;
+          entity?: string;
+          entity_id?: string | null;
+          id?: never;
+          student_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "activity_log_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "activity_log_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      application_events: {
+        Row: {
+          application_id: string;
+          changed_by: string | null;
+          created_at: string;
+          id: number;
+          stage: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          application_id: string;
+          changed_by?: string | null;
+          created_at?: string;
+          id?: never;
+          stage: string;
+          status: string;
+        };
+        Update: {
+          application_id?: string;
+          changed_by?: string | null;
+          created_at?: string;
+          id?: never;
+          stage?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "application_events_application_id_fkey";
+            columns: ["application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "application_events_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      applications: {
+        Row: {
+          country: string | null;
+          course: string;
+          created_at: string;
+          created_by: string | null;
+          deadline: string | null;
+          id: string;
+          intake: string | null;
+          note: string | null;
+          stage: string;
+          status: string;
+          student_id: string;
+          university: string;
+          university_ref: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          country?: string | null;
+          course?: string;
+          created_at?: string;
+          created_by?: string | null;
+          deadline?: string | null;
+          id?: string;
+          intake?: string | null;
+          note?: string | null;
+          stage?: string;
+          status?: string;
+          student_id: string;
+          university: string;
+          university_ref?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          country?: string | null;
+          course?: string;
+          created_at?: string;
+          created_by?: string | null;
+          deadline?: string | null;
+          id?: string;
+          intake?: string | null;
+          note?: string | null;
+          stage?: string;
+          status?: string;
+          student_id?: string;
+          university?: string;
+          university_ref?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "applications_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "applications_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      catalogue_courses: {
+        Row: {
+          fee: number;
+          hidden: boolean;
+          id: string;
+          level: string;
+          months: number;
+          source_key: string | null;
+          subject: string;
+          title: string;
+          university_id: string;
+          updated_at: string;
+          updated_by: string | null;
+          url: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          fee?: number;
+          hidden?: boolean;
+          id?: string;
+          level: string;
+          months?: number;
+          source_key?: string | null;
+          subject?: string;
+          title: string;
+          university_id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          url?: string;
+        };
+        Update: {
+          fee?: number;
+          hidden?: boolean;
+          id?: string;
+          level?: string;
+          months?: number;
+          source_key?: string | null;
+          subject?: string;
+          title?: string;
+          university_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          url?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "catalogue_courses_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      catalogue_universities: {
+        Row: {
+          added: boolean;
+          country: string;
+          data: NonNullable<Json>;
+          hidden: boolean;
+          id: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          added?: boolean;
+          country: string;
+          data?: NonNullable<Json>;
+          hidden?: boolean;
+          id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          added?: boolean;
+          country?: string;
+          data?: NonNullable<Json>;
+          hidden?: boolean;
+          id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "catalogue_universities_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      consents: {
+        Row: {
+          given_at: string;
+          id: string;
+          kind: string;
+          student_id: string | null;
+          user_id: string;
+          version: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          given_at?: string;
+          id?: string;
+          kind: string;
+          student_id?: string | null;
+          user_id: string;
+          version: string;
+        };
+        Update: {
+          given_at?: string;
+          id?: string;
+          kind?: string;
+          student_id?: string | null;
+          user_id?: string;
+          version?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "consents_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "consents_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      content_items: {
+        Row: {
+          created_at: string;
+          data: NonNullable<Json>;
+          id: string;
+          position: number;
+          type: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: string;
+          position?: number;
+          type: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          data?: NonNullable<Json>;
+          id?: string;
+          position?: number;
+          type?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "content_items_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      documents: {
+        Row: {
+          application_id: string | null;
+          created_at: string;
+          doc_type: string;
+          file_key: string;
+          file_name: string;
+          id: string;
+          label: string | null;
+          mime_type: string;
+          replaces: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          reviewer_reason: string | null;
+          service_request_id: string | null;
+          size_bytes: number;
+          status: string;
+          student_id: string;
+          updated_at: string;
+          uploaded_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          application_id?: string | null;
+          created_at?: string;
+          doc_type: string;
+          file_key: string;
+          file_name: string;
+          id?: string;
+          label?: string | null;
+          mime_type: string;
+          replaces?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          reviewer_reason?: string | null;
+          service_request_id?: string | null;
+          size_bytes: number;
+          status?: string;
+          student_id: string;
+          updated_at?: string;
+          uploaded_by?: string | null;
+        };
+        Update: {
+          application_id?: string | null;
+          created_at?: string;
+          doc_type?: string;
+          file_key?: string;
+          file_name?: string;
+          id?: string;
+          label?: string | null;
+          mime_type?: string;
+          replaces?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          reviewer_reason?: string | null;
+          service_request_id?: string | null;
+          size_bytes?: number;
+          status?: string;
+          student_id?: string;
+          updated_at?: string;
+          uploaded_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "documents_application_id_fkey";
+            columns: ["application_id"];
+            isOneToOne: false;
+            referencedRelation: "applications";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_replaces_fkey";
+            columns: ["replaces"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_service_request_id_fkey";
+            columns: ["service_request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      eligibility_rules: {
+        Row: {
+          band: number;
+          competitive: number;
+          country: string;
+          ielts: number;
+          level: string;
+          min: number;
+          needs: string[];
+          notes: string[];
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          band: number;
+          competitive: number;
+          country: string;
+          ielts: number;
+          level: string;
+          min: number;
+          needs?: string[];
+          notes?: string[];
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          band?: number;
+          competitive?: number;
+          country?: string;
+          ielts?: number;
+          level?: string;
+          min?: number;
+          needs?: string[];
+          notes?: string[];
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "eligibility_rules_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      job_applications: {
+        Row: {
+          created_at: string;
+          cv_key: string;
+          cv_mime: string;
+          cv_name: string;
+          cv_size: number;
+          email: string;
+          experience: string | null;
+          id: string;
+          linkedin: string | null;
+          location: string | null;
+          message: string | null;
+          name: string;
+          notes: string | null;
+          phone: string;
+          status: string;
+          updated_at: string;
+          updated_by: string | null;
+          vacancy_id: string | null;
+          vacancy_title: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          cv_key: string;
+          cv_mime: string;
+          cv_name: string;
+          cv_size: number;
+          email: string;
+          experience?: string | null;
+          id?: string;
+          linkedin?: string | null;
+          location?: string | null;
+          message?: string | null;
+          name: string;
+          notes?: string | null;
+          phone: string;
+          status?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          vacancy_id?: string | null;
+          vacancy_title: string;
+        };
+        Update: {
+          created_at?: string;
+          cv_key?: string;
+          cv_mime?: string;
+          cv_name?: string;
+          cv_size?: number;
+          email?: string;
+          experience?: string | null;
+          id?: string;
+          linkedin?: string | null;
+          location?: string | null;
+          message?: string | null;
+          name?: string;
+          notes?: string | null;
+          phone?: string;
+          status?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          vacancy_id?: string | null;
+          vacancy_title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "job_applications_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "job_applications_vacancy_id_fkey";
+            columns: ["vacancy_id"];
+            isOneToOne: false;
+            referencedRelation: "content_items";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      leads: {
+        Row: {
+          assigned_to: string | null;
+          created_at: string;
+          email: string | null;
+          id: string;
+          interest: string | null;
+          message: string | null;
+          name: string | null;
+          office: string;
+          phone: string | null;
+          profile_id: string | null;
+          source: string;
+          status: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assigned_to?: string | null;
+          created_at?: string;
+          email?: string | null;
+          id?: string;
+          interest?: string | null;
+          message?: string | null;
+          name?: string | null;
+          office?: string;
+          phone?: string | null;
+          profile_id?: string | null;
+          source: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          assigned_to?: string | null;
+          created_at?: string;
+          email?: string | null;
+          id?: string;
+          interest?: string | null;
+          message?: string | null;
+          name?: string | null;
+          office?: string;
+          phone?: string | null;
+          profile_id?: string | null;
+          source?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "leads_assigned_to_fkey";
+            columns: ["assigned_to"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "leads_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      messages: {
+        Row: {
+          body: string;
+          created_at: string;
+          id: string;
+          sender_id: string | null;
+          sender_name: string | null;
+          sender_role: string | null;
+          service_request_id: string | null;
+          student_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          id?: string;
+          sender_id?: string | null;
+          sender_name?: string | null;
+          sender_role?: string | null;
+          service_request_id?: string | null;
+          student_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          id?: string;
+          sender_id?: string | null;
+          sender_name?: string | null;
+          sender_role?: string | null;
+          service_request_id?: string | null;
+          student_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "messages_sender_id_fkey";
+            columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "messages_service_request_id_fkey";
+            columns: ["service_request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "messages_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      parent_links: {
+        Row: {
+          created_at: string;
+          decided_at: string | null;
+          guardian_confirmed_at: string;
+          id: string;
+          parent_id: string;
+          relationship: string;
+          requested_as: string | null;
+          requested_via: string;
+          status: string;
+          student_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          decided_at?: string | null;
+          guardian_confirmed_at: string;
+          id?: string;
+          parent_id: string;
+          relationship?: string;
+          requested_as?: string | null;
+          requested_via: string;
+          status?: string;
+          student_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          decided_at?: string | null;
+          guardian_confirmed_at?: string;
+          id?: string;
+          parent_id?: string;
+          relationship?: string;
+          requested_as?: string | null;
+          requested_via?: string;
+          status?: string;
+          student_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "parent_links_parent_id_fkey";
+            columns: ["parent_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "parent_links_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          created_at: string;
+          email: string;
+          full_name: string;
+          id: string;
+          invited_by: string | null;
+          onboarded_at: string | null;
+          phone: string | null;
+          role: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          email?: string;
+          full_name?: string;
+          id: string;
+          invited_by?: string | null;
+          onboarded_at?: string | null;
+          phone?: string | null;
+          role?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string;
+          full_name?: string;
+          id?: string;
+          invited_by?: string | null;
+          onboarded_at?: string | null;
+          phone?: string | null;
+          role?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "profiles_invited_by_fkey";
+            columns: ["invited_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      service_request_events: {
+        Row: {
+          changed_by: string | null;
+          created_at: string;
+          id: number;
+          request_id: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          changed_by?: string | null;
+          created_at?: string;
+          id?: never;
+          request_id: string;
+          status: string;
+        };
+        Update: {
+          changed_by?: string | null;
+          created_at?: string;
+          id?: never;
+          request_id?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "service_request_events_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_request_events_request_id_fkey";
+            columns: ["request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_requests";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      service_requests: {
+        Row: {
+          assigned_to: string | null;
+          closed_at: string | null;
+          created_at: string;
+          details: NonNullable<Json>;
+          id: string;
+          payment_status: string;
+          price: string | null;
+          requested_by: string | null;
+          service: string;
+          status: string;
+          student_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assigned_to?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          details?: NonNullable<Json>;
+          id?: string;
+          payment_status?: string;
+          price?: string | null;
+          requested_by?: string | null;
+          service: string;
+          status?: string;
+          student_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          assigned_to?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          details?: NonNullable<Json>;
+          id?: string;
+          payment_status?: string;
+          price?: string | null;
+          requested_by?: string | null;
+          service?: string;
+          status?: string;
+          student_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "service_requests_assigned_to_fkey";
+            columns: ["assigned_to"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_requests_requested_by_fkey";
+            columns: ["requested_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_requests_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      student_profiles: {
+        Row: {
+          academic_history: NonNullable<Json>;
+          city: string | null;
+          counsellor_id: string | null;
+          created_at: string;
+          date_of_birth: string | null;
+          funding: string | null;
+          link_code: string;
+          office: string;
+          preferred_countries: string[];
+          preferred_course: string | null;
+          preferred_intake: string | null;
+          preferred_level: string | null;
+          test_scores: NonNullable<Json>;
+          updated_at: string;
+          user_id: string;
+          work_experience: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          academic_history?: NonNullable<Json>;
+          city?: string | null;
+          counsellor_id?: string | null;
+          created_at?: string;
+          date_of_birth?: string | null;
+          funding?: string | null;
+          link_code?: string;
+          office?: string;
+          preferred_countries?: string[];
+          preferred_course?: string | null;
+          preferred_intake?: string | null;
+          preferred_level?: string | null;
+          test_scores?: NonNullable<Json>;
+          updated_at?: string;
+          user_id: string;
+          work_experience?: string | null;
+        };
+        Update: {
+          academic_history?: NonNullable<Json>;
+          city?: string | null;
+          counsellor_id?: string | null;
+          created_at?: string;
+          date_of_birth?: string | null;
+          funding?: string | null;
+          link_code?: string;
+          office?: string;
+          preferred_countries?: string[];
+          preferred_course?: string | null;
+          preferred_intake?: string | null;
+          preferred_level?: string | null;
+          test_scores?: NonNullable<Json>;
+          updated_at?: string;
+          user_id?: string;
+          work_experience?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "student_profiles_counsellor_id_fkey";
+            columns: ["counsellor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "student_profiles_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      complete_onboarding: {
+        Args: {
+          p_consent_version: string;
+          p_date_of_birth: string;
+          p_full_name: string;
+          p_phone: string;
+          p_role: string;
+        };
+        Returns: undefined;
+      };
+      link_invited_student: {
+        Args: {
+          p_email: string;
+          p_parent: string;
+          p_relationship: string;
+          p_student: string;
+        };
+        Returns: string;
+      };
+      portal_context: { Args: { p_student?: string }; Returns: Json };
+      regenerate_link_code: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
+      request_link_by_code: {
+        Args: {
+          p_code: string;
+          p_guardian_confirmed: boolean;
+          p_relationship: string;
+        };
+        Returns: Json;
+      };
+      request_link_by_email: {
+        Args: { p_email: string; p_parent: string; p_relationship: string };
+        Returns: Json;
+      };
+      update_parent_link: {
+        Args: { p_action: string; p_link: string };
+        Returns: string;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<
+  keyof Database,
+  "public"
+>];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {},
+  },
+} as const;
+#==EDU:FILE src/proxy.ts
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { portalConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/env";
+
+/**
+ * Keeps portal sign-ins fresh (Supabase sessions are short-lived and renewed here,
+ * where cookies can be written) and sends signed-out visitors to the sign-in page.
+ * Every page and action still checks access itself; this is not the only guard.
+ */
+export async function proxy(request: NextRequest) {
+  if (!portalConfigured) return NextResponse.next({ request });
+
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers ?? {}).forEach(([key, value]) => response.headers.set(key, value));
+      },
+    },
+  });
+
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims?.sub);
+  const { pathname, search } = request.nextUrl;
+
+  const isPrivate = ["/portal", "/edusphereuser", "/eduspherepanel"].some((p) => pathname === p || pathname.startsWith(p + "/")) || pathname === "/welcome";
+  if (!signedIn && isPrivate) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/sign-in";
+    url.search = "";
+    url.searchParams.set("next", pathname + search);
+    return redirectWith(response, url);
+  }
+  if (signedIn && (pathname === "/sign-in" || pathname === "/sign-up")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/portal";
+    url.search = "";
+    return redirectWith(response, url);
+  }
+  return response;
+}
+
+/** Redirect while keeping any refreshed session cookies. */
+function redirectWith(response: NextResponse, url: URL) {
+  const redirect = NextResponse.redirect(url);
+  response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+  redirect.headers.set("Cache-Control", "private, no-store");
+  return redirect;
+}
+
+export const config = {
+  matcher: ["/portal/:path*", "/edusphereuser/:path*", "/eduspherepanel/:path*", "/welcome", "/sign-in", "/sign-up", "/reset-password", "/auth/:path*"],
+};
+#==EDU:FILE src/sanity/client.ts
+import { createClient } from "@sanity/client";
+import { apiVersion, dataset, projectId } from "./env";
+
+/**
+ * Read-only client for published content (the dataset is public; no token needed).
+ * It reads Sanity's live API rather than its CDN so a page rebuilt straight after
+ * Publish gets the new content; the site's own cache keeps the number of reads small.
+ */
+export const client = createClient({
+  projectId,
+  dataset,
+  apiVersion,
+  useCdn: false,
+  perspective: "published",
+});
+#==EDU:FILE src/sanity/env.ts
+/** Sanity project settings. The project ID is not secret; env vars can override it. */
+export const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || "wuskruh6";
+export const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || "production";
+export const apiVersion = "2026-11-01";
+#==EDU:FILE src/sanity/fetch.ts
+import { cacheLife, cacheTag } from "next/cache";
+import { client } from "./client";
+import { SANITY_TAG } from "./tags";
+
+/**
+ * Cached Sanity query. Results are shared by every visitor and refreshed about
+ * once a minute. Only used until the content is copied into the content panel.
+ * Returns null if Sanity can't be reached, so the site falls back to defaults.
+ */
+export async function sanityQuery<T>(query: string, params: Record<string, unknown> = {}): Promise<T | null> {
+  "use cache";
+  cacheTag(SANITY_TAG);
+  cacheLife("minutes");
+  try {
+    return await client.fetch<T>(query, params);
+  } catch (error) {
+    console.error("[sanity] query failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+#==EDU:DELETE src/sanity/options.ts
+#==EDU:FILE src/sanity/queries.ts
+/** Marks a GROQ query (kept as plain text) */
+const defineQuery = <Q extends string>(query: Q) => query;
+
+const scheduled = `active != false && (!defined(startsAt) || startsAt <= now()) && (!defined(endsAt) || endsAt > now())`;
+const photoFields = `{ ..., "alt": coalesce(alt, ""), "caption": caption, asset->{ _id, url, metadata { dimensions, lqip } } }`;
+const contact = `{ kind, label, value, primary }`;
+const postCard = `_id, title, "slug": slug.current, kind, date, eventStart, eventPlace, summary, "upcoming": kind == "event" && eventStart > now(), "image": image${photoFields}`;
+
+/** Everything the site layout and home page need, in one request. */
+export const SITE_QUERY = defineQuery(`{
+  "settings": *[_id == "siteSettings"][0]{
+    companyName, legalName, tagline, description, whatsappNumber, whatsappMessage,
+    "contacts": contacts[show != false]${contact},
+    "socialLinks": socialLinks[show != false]{ platform, handle, url },
+    instagramPosts,
+    heroEyebrow, heroTitleLine1, heroTitleLine2, heroIntro, heroNote,
+    "stats": stats[]{ value, label },
+    intro,
+    sections,
+    portalServices
+  },
+  "offices": *[_type == "office" && showOnWebsite == true && count(addressLines) > 0] | order(isHeadOffice desc, order asc){
+    _id, name, legalName, isHeadOffice, country, countryCode, addressLines, mapQuery, googleBusinessUrl, googlePlaceId, timeZone, hours,
+    "contacts": contacts[show != false]${contact},
+    "photos": photos[]${photoFields}
+  },
+  "ticker": *[_type == "tickerItem" && ${scheduled}] | order(order asc){ tag, text, link },
+  "tickerPosts": *[_type == "post" && show != false && showInTicker == true && (kind != "event" || eventStart > now())] | order(date desc)[0...3]{ kind, title, "slug": slug.current },
+  "banners": *[_type == "banner" && ${scheduled}] | order(order asc){
+    _id, eyebrow, title, subtitle, flag, ctaLabel, ctaLink, "image": image${photoFields}
+  },
+  "destinations": *[_type == "destination" && show != false] | order(order asc){
+    "id": slug.current, name, flag, summary, intakes, tuition, "countries": countries[]{ name, flag }
+  },
+  "services": *[_type == "service" && show != false] | order(order asc){ title, "slug": slug.current, description, icon },
+  "openNow": *[_type == "openNowProgramme" && show == true && (!defined(closesAt) || closesAt > now())] | order(coalesce(closesAt, "9999") asc, order asc){
+    _id, title, kind, country, flag, summary, details, opensAt, closesAt, officialLink, lastChecked, ctaLabel
+  },
+  "onshore": *[_type == "onshoreProgramme" && show != false] | order(order asc){ _id, title, provider, location, summary, intakes },
+  "team": *[_type == "teamMember" && show != false] | order(order asc){
+    _id, name, role, bio, languages, "office": office->name, "photo": photo${photoFields}
+  },
+  "stories": *[_type == "testimonial" && show != false && consent == true && featured != false] | order(order asc)[0...6]{
+    _id, name, course, university, flag, quote, videoUrl, "photo": photo${photoFields}
+  },
+  "posts": *[_type == "post" && show != false] | order(date desc)[0...3]{ ${postCard} },
+  "nextEvent": *[_type == "post" && show != false && kind == "event" && eventStart > now()] | order(eventStart asc)[0]{ ${postCard} }
+}`);
+
+/** Content for the inner pages (destinations, services, stories, news, FAQs, universities, scholarships). */
+export const LIBRARY_QUERY = defineQuery(`{
+  "destinations": *[_type == "destination" && show != false] | order(order asc){
+    "id": slug.current, name, flag, summary, intakes, tuition, livingCosts, intro, highlights, popularCourses,
+    "countries": countries[]{ name, flag }, visaSteps, postStudyWork, "officialLinks": officialLinks[]{ label, url }, lastChecked,
+    "faqs": faqs[]{ question, answer }, "heroImage": heroImage${photoFields}
+  },
+  "services": *[_type == "service" && show != false] | order(order asc){ title, "slug": slug.current, description, icon, steps, included },
+  "stories": *[_type == "testimonial" && show != false && consent == true] | order(order asc){
+    _id, name, course, university, flag, quote, videoUrl, "photo": photo${photoFields}
+  },
+  "posts": *[_type == "post" && show != false] | order(date desc){ ${postCard} },
+  "faqs": *[_type == "faq" && show != false] | order(order asc){ question, answer, category },
+  "universities": *[_type == "university" && show != false] | order(name asc){ _id, name, flag, city, website, courses, partner },
+  "scholarships": *[_type == "scholarship" && show != false] | order(order asc){
+    _id, title, kind, provider, flag, amount, eligibility, deadline, officialLink, lastChecked
+  }
+}`);
+
+export const POST_QUERY = defineQuery(`*[_type == "post" && show != false && slug.current == $slug][0]{
+  ${postCard}, body, sourceLink
+}`);
+#==EDU:DELETE src/sanity/schemaTypes/homeContent.ts
+#==EDU:DELETE src/sanity/schemaTypes/index.ts
+#==EDU:DELETE src/sanity/schemaTypes/library.ts
+#==EDU:DELETE src/sanity/schemaTypes/objects.ts
+#==EDU:DELETE src/sanity/schemaTypes/office.ts
+#==EDU:DELETE src/sanity/schemaTypes/programmes.ts
+#==EDU:DELETE src/sanity/schemaTypes/siteSettings.ts
+#==EDU:DELETE src/sanity/structure.ts
+#==EDU:DELETE src/sanity/tools/StarterContent.tsx
+#==EDU:FILE supabase/migrations/20261201000100_content_panel.sql
+-- Content panel (1 Dec 2026). The website's content moves from Sanity into the portal database and is
+-- edited in /eduspherepanel by admins and content editors, signed in with their portal accounts:
+--  * content_items: every piece of website content (settings, banners, destinations, news, FAQs,
+--    success stories, reviews, onshore programmes, vacancies, …), one row each, its fields in "data"
+--  * catalogue_universities / catalogue_courses: universities and courses added or changed by hand,
+--    applied on top of the monthly course-finder data (so edits survive the monthly update)
+--  * eligibility_rules: the typical entry requirements per country and level, when changed from the defaults
+--  * job_applications: applications from the Careers page (admins only)
+-- Files (photos, job descriptions, CVs) are kept in the private R2 bucket: website files under media/
+-- (served by the website), CVs under careers/ (signed links for admins only).
+
+-- Admins and content editors
+create or replace function private.is_content_editor() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(private.my_role() in ('admin', 'editor'), false)
+$$;
+grant execute on function private.is_content_editor() to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+-- Website content
+-- ---------------------------------------------------------------------
+
+create table public.content_items (
+  id uuid primary key default gen_random_uuid(),
+  type text not null check (type ~ '^[a-zA-Z]{2,40}$'),
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 400000),
+  position integer not null default 10,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id) on delete set null
+);
+comment on table public.content_items is 'Website content edited in the content panel: one row per item, fields in data.';
+create index content_items_type_idx on public.content_items (type, position, created_at);
+-- one Website settings row
+create unique index content_items_settings_once on public.content_items (type) where type = 'siteSettings';
+create trigger touch before update on public.content_items for each row execute function private.touch_updated_at();
+
+alter table public.content_items enable row level security;
+-- The website shows this content to everyone; hidden items are filtered by the website itself.
+create policy "content is public" on public.content_items for select to anon, authenticated using (true);
+create policy "editors add content" on public.content_items for insert to authenticated with check (private.is_content_editor());
+create policy "editors change content" on public.content_items for update to authenticated using (private.is_content_editor()) with check (private.is_content_editor());
+create policy "editors remove content" on public.content_items for delete to authenticated using (private.is_content_editor());
+
+-- ---------------------------------------------------------------------
+-- Course finder: universities and courses added or changed by hand
+-- ---------------------------------------------------------------------
+
+create table public.catalogue_universities (
+  id text primary key check (id ~ '^[a-z]{2}-[A-Za-z0-9_-]{2,60}$'),
+  country text not null check (country in ('uk', 'australia', 'usa', 'canada', 'new-zealand', 'europe')),
+  -- true: added in the panel; false: a change to (or hiding of) one from the monthly data
+  added boolean not null default false,
+  hidden boolean not null default false,
+  -- name, region, city, website, type, feeYear, currency, size, pgwp (only what was set)
+  data jsonb not null default '{}'::jsonb check (jsonb_typeof(data) = 'object'),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id) on delete set null
+);
+comment on table public.catalogue_universities is 'Course finder universities added, changed or hidden in the content panel.';
+create trigger touch before update on public.catalogue_universities for each row execute function private.touch_updated_at();
+
+create table public.catalogue_courses (
+  id uuid primary key default gen_random_uuid(),
+  university_id text not null,
+  -- a course from the monthly data: its title and level, folded ("datascience|master"); null when added here
+  source_key text check (char_length(source_key) <= 300),
+  hidden boolean not null default false,
+  title text not null check (char_length(title) between 2 and 200),
+  level text not null check (level in ('foundation', 'diploma', 'bachelor', 'pgcert', 'master', 'doctorate')),
+  subject text not null default 'other' check (char_length(subject) <= 40),
+  months integer not null default 0 check (months between 0 and 120),
+  fee numeric not null default 0 check (fee >= 0 and fee < 10000000),
+  url text not null default '' check (char_length(url) <= 500),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id) on delete set null
+);
+comment on table public.catalogue_courses is 'Course finder courses added, changed or hidden in the content panel.';
+create index catalogue_courses_uni_idx on public.catalogue_courses (university_id);
+create unique index catalogue_courses_source_once on public.catalogue_courses (university_id, source_key) where source_key is not null;
+create trigger touch before update on public.catalogue_courses for each row execute function private.touch_updated_at();
+
+alter table public.catalogue_universities enable row level security;
+alter table public.catalogue_courses enable row level security;
+create policy "catalogue edits are public" on public.catalogue_universities for select to anon, authenticated using (true);
+create policy "editors manage universities" on public.catalogue_universities for all to authenticated using (private.is_content_editor()) with check (private.is_content_editor());
+create policy "catalogue course edits are public" on public.catalogue_courses for select to anon, authenticated using (true);
+create policy "editors manage courses" on public.catalogue_courses for all to authenticated using (private.is_content_editor()) with check (private.is_content_editor());
+
+-- ---------------------------------------------------------------------
+-- Eligibility: typical entry requirements per country and level (changes from the built-in defaults)
+-- ---------------------------------------------------------------------
+
+create table public.eligibility_rules (
+  country text not null check (country in ('uk', 'australia', 'usa', 'canada', 'new-zealand', 'europe')),
+  level text not null check (level in ('foundation', 'diploma', 'bachelor', 'pgcert', 'master', 'doctorate')),
+  min numeric not null check (min between 0 and 100),
+  competitive numeric not null check (competitive between 0 and 100),
+  ielts numeric not null check (ielts between 0 and 9),
+  band numeric not null check (band between 0 and 9),
+  needs text[] not null default '{}',
+  notes text[] not null default '{}',
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id) on delete set null,
+  primary key (country, level)
+);
+comment on table public.eligibility_rules is 'Typical entry requirements used by the eligibility check, changed in the content panel.';
+create trigger touch before update on public.eligibility_rules for each row execute function private.touch_updated_at();
+alter table public.eligibility_rules enable row level security;
+create policy "eligibility rules are public" on public.eligibility_rules for select to anon, authenticated using (true);
+create policy "editors manage eligibility rules" on public.eligibility_rules for all to authenticated using (private.is_content_editor()) with check (private.is_content_editor());
+
+-- ---------------------------------------------------------------------
+-- Careers: applications (sent through the website's server, read by admins only)
+-- ---------------------------------------------------------------------
+
+create table public.job_applications (
+  id uuid primary key default gen_random_uuid(),
+  vacancy_id uuid references public.content_items (id) on delete set null,
+  vacancy_title text not null check (char_length(vacancy_title) <= 200),
+  name text not null check (char_length(name) between 1 and 120),
+  email text not null check (char_length(email) <= 254),
+  phone text not null check (char_length(phone) <= 30),
+  location text check (char_length(location) <= 120),
+  experience text check (char_length(experience) <= 60),
+  linkedin text check (char_length(linkedin) <= 300),
+  message text check (char_length(message) <= 4000),
+  cv_key text not null check (cv_key like 'careers/%'),
+  cv_name text not null check (char_length(cv_name) <= 120),
+  cv_mime text not null,
+  cv_size integer not null check (cv_size > 0),
+  status text not null default 'new' check (status in ('new', 'shortlisted', 'interview', 'offered', 'hired', 'rejected')),
+  notes text check (char_length(notes) <= 4000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id) on delete set null
+);
+comment on table public.job_applications is 'Job applications from the Careers page. Admins only.';
+create index job_applications_idx on public.job_applications (status, created_at desc);
+create index job_applications_vacancy_idx on public.job_applications (vacancy_id, created_at desc);
+create trigger touch before update on public.job_applications for each row execute function private.touch_updated_at();
+alter table public.job_applications enable row level security;
+-- No insert policy: applications are saved by the website's server (service role) after its checks.
+create policy "admins read applications" on public.job_applications for select to authenticated using (private.is_admin());
+create policy "admins update applications" on public.job_applications for update to authenticated using (private.is_admin()) with check (private.is_admin());
+create policy "admins delete applications" on public.job_applications for delete to authenticated using (private.is_admin());
+#==EDU:END -
