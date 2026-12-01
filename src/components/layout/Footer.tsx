@@ -12,13 +12,14 @@ export function Footer({ content: c }: { content: SiteContent }) {
     { href: "/universities", label: "Universities", show: true },
     { href: "/scholarships", label: "Scholarships and loans", show: true },
     { href: "/course-finder", label: "Course finder", show: c.sections.courseFinder },
-    { href: "/#uk-onshore", label: "UK onshore", show: c.sections.ukOnshore },
+    { href: "/uk-onshore", label: "UK onshore", show: c.sections.ukOnshore },
   ].filter((l) => l.show);
   const company = [
     { href: "/about", label: "About us", show: true },
     { href: "/success-stories", label: "Success stories", show: c.sections.stories || c.sections.reviews },
     { href: "/news", label: "News and events", show: c.sections.news },
     { href: "/faqs", label: "FAQs", show: true },
+    { href: "/careers", label: "Careers", show: c.sections.careers !== false },
     { href: "/contact", label: "Contact", show: true },
     { href: "/portal", label: "Student login", show: true },
   ].filter((l) => l.show);

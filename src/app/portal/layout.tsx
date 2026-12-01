@@ -65,8 +65,9 @@ function ShellLoading() {
 
 async function PortalFrame({ children }: { children: React.ReactNode }) {
   const p = await getPortal();
-  // Counsellors and admins work in the staff dashboard
-  if (p.role === "admin" || p.role === "counsellor") redirect("/staff");
+  // Counsellors and admins work in the staff dashboard, content editors in the content panel
+  if (p.role === "admin" || p.role === "counsellor") redirect("/edusphereuser");
+  if (p.role === "editor") redirect("/eduspherepanel");
   return (
     <>
       <HeaderBar>
@@ -79,9 +80,9 @@ async function PortalFrame({ children }: { children: React.ReactNode }) {
       <main id="main" className="mx-auto max-w-6xl px-4 pt-6 pb-32 sm:px-8 sm:pt-10 lg:pb-16">
         {p.staff ? (
           <Notice title="Staff accounts" tone="info">
-            Content editors work in the website content area.{" "}
-            <Link href="/admin/content" className="font-semibold underline">
-              Open Content
+            Content editors work in the content panel.{" "}
+            <Link href="/eduspherepanel" className="font-semibold underline">
+              Open the content panel
             </Link>
           </Notice>
         ) : (

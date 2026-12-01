@@ -4,7 +4,7 @@ import { CtaBand } from "@/components/pages/CtaBand";
 import { PageHero } from "@/components/pages/PageHero";
 import { UniversityList } from "@/components/pages/UniversityList";
 import { Reveal } from "@/components/ui/Reveal";
-import { flagOptions } from "@/sanity/options";
+import { flagOptions } from "@/lib/cms/options";
 import { getLibrary, getSiteContent } from "@/lib/content";
 
 export const metadata: Metadata = {
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function UniversitiesPage() {
   const [c, lib] = await Promise.all([getSiteContent(), getLibrary()]);
-  const countries = flagOptions.map((f) => ({ flag: f.value, name: f.title.replace(" (EU flag)", "") }));
+  const countries = flagOptions.map((f) => ({ flag: f.value, name: f.label.replace(" (EU flag)", "") }));
 
   return (
     <>

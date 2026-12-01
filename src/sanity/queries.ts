@@ -1,4 +1,5 @@
-import { defineQuery } from "next-sanity";
+/** Marks a GROQ query (kept as plain text) */
+const defineQuery = <Q extends string>(query: Q) => query;
 
 const scheduled = `active != false && (!defined(startsAt) || startsAt <= now()) && (!defined(endsAt) || endsAt > now())`;
 const photoFields = `{ ..., "alt": coalesce(alt, ""), "caption": caption, asset->{ _id, url, metadata { dimensions, lqip } } }`;

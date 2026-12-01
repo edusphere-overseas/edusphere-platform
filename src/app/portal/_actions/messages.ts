@@ -29,7 +29,7 @@ export async function sendMessage(_: MessageState, form: FormData): Promise<Mess
     if (family.length) await emails.newMessageForFamily(family, first, body, requestId ? `/portal/services/${requestId}` : "/portal/messages");
   } else {
     const to = contacts.counsellorEmail ?? staffInbox();
-    const path = `/staff/students/${studentId}/${requestId ? `services/${requestId}` : "messages"}`;
+    const path = `/edusphereuser/students/${studentId}/${requestId ? `services/${requestId}` : "messages"}`;
     if (to) await emails.newMessageForStaff(to, contacts.studentName, `${actor.name}: ${body}`, path);
   }
   refresh();

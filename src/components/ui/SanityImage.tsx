@@ -1,4 +1,4 @@
-import { Image } from "next-sanity/image";
+import NextImage from "next/image";
 import type { SanityPhoto } from "@/lib/content";
 
 type Props = {
@@ -11,22 +11,47 @@ type Props = {
   priority?: boolean;
 };
 
-/** Renders a photo from the Content area through Sanity's image CDN, respecting crop and focal point. */
+/**
+ * A photo from the content panel (served by this website under /media) or, until it has been
+ * copied over, from the old content area's image CDN.
+ */
 export function SanityImage({ photo, className, sizes, fill, width, height, priority }: Props) {
-  if (!photo.asset?.url) return null;
-  const blur = photo.asset.metadata?.lqip;
+  const url = photo.asset?.url;
+  if (!url) return null;
+  if (url.startsWith("/")) {
+    const dims = photo.asset?.metadata?.dimensions;
+    return (
+      <NextImage
+        src={url}
+        alt={photo.alt || ""}
+        sizes={sizes}
+        className={className}
+        fill={fill}
+        width={fill ? undefined : (width ?? dims?.width ?? 1200)}
+        height={fill ? undefined : (height ?? dims?.height ?? 800)}
+        preload={priority}
+      />
+    );
+  }
+  // The old content area's image CDN resizes on the fly
+  const blur = photo.asset?.metadata?.lqip;
+  const dims = photo.asset?.metadata?.dimensions;
   return (
-    <Image
-      // The query returns the full image object with asset URL, so project and dataset are inferred.
-      src={photo as Parameters<typeof Image>[0]["src"]}
+    <NextImage
+      src={url}
+      loader={sanityLoader}
       alt={photo.alt || ""}
       sizes={sizes}
       className={className}
       fill={fill}
-      width={fill ? undefined : width}
-      height={fill ? undefined : height}
+      width={fill ? undefined : (width ?? dims?.width ?? 1200)}
+      height={fill ? undefined : (height ?? dims?.height ?? 800)}
       preload={priority}
-      placeholder={blur ? "blur" : undefined}
+      placeholder={blur ? (blur as `data:image/${string}`) : undefined}
     />
   );
+}
+
+function sanityLoader({ src, width, quality }: { src: string; width: number; quality?: number }) {
+  return `${src}?w=${width}&q=${quality ?? 75}&fit=max&auto=format`;
 }

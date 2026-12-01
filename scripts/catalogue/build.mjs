@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { dropPageTitles, isJunkWebTitle, mainInstitution, tidyWebTitle } from "./web-clean.mjs";
 
 const OUT = path.resolve("data/catalogue");
 const TMP = path.resolve(process.env.RUNNER_TEMP || "/tmp", "edusphere-catalogue");
@@ -214,19 +215,19 @@ export const SUBJECTS = {
 
 const KEYWORDS = [
   ["law", /\b(law|legal|llb|criminolog)/i],
-  ["computing", /(comput|software|information tech|\bit\b|data sci|cyber|artificial intel|machine learn|informatic|games dev|programming|network)/i],
-  ["health", /(medic|nurs|health|pharma|dent|physio|midwif|paramed|occupational ther|radiograph|nutrition|optom|biomed|public health|vet)/i],
+  ["computing", /(comput|software|information tech|\bit\b|data sci|data analy|analytics|cyber|artificial intel|machine learn|informatic|games dev|programming|network)/i],
+  ["health", /(medic|nurs|health|pharma|dent|physio|midwif|paramed|occupational ther|radiograph|nutrition|dietet|dietist|speech therap|optom|biomed|public health|vet)/i],
   ["engineering", /(engineer|mechatron|robotic|aeronaut|aerospace|electrical|electronic|mechanical|civil|chemical eng|automotive|technolog)/i],
   ["architecture", /(architect|construction|building|surveying|urban|planning|property|real estate|interior design)/i],
   ["business", /(business|management|account|financ|econom|marketing|commerce|mba|banking|human resource|logistic|supply chain|entrepreneur|actuar)/i],
   ["media", /(journalis|media|communication|film|broadcast|public relations|advertising)/i],
-  ["arts", /(art\b|arts\b|design|fashion|music|drama|theatre|dance|animation|photograph|fine art|illustrat|creative)/i],
+  ["arts", /(art\b|arts\b|design|fashion|music|drama|theatre|theater|dance|animation|photograph|fine art|illustrat|creative|organ\b|piano|violin|viola|cello|guitar|vocal|jazz|composition|conducting|orchestra|ensemble|opera|choir|singing|flute|oboe|clarinet|bassoon|saxophone|trumpet|trombone|percussion|harp\b|recorder|instruments?\b)/i],
   ["education", /(educat|teach|pedagog|early childhood)/i],
   ["hospitality", /(hospitality|hotel|tourism|event|culinary|cookery|sport|leisure|recreation)/i],
   ["agriculture", /(agricult|environment|ecolog|forestry|marine|geograph|sustainab|food sci|horticult|animal sci|earth sci|geolog)/i],
   ["social", /(psycholog|sociolog|social|politic|international relations|anthropolog|social work|policy|criminolog)/i],
   ["science", /(science|biolog|chemis|physic|math|statistic|biochem|genetic|astronom|neuroscience|zoolog)/i],
-  ["humanities", /(histor|philosoph|english|literature|language|linguist|classics|theolog|religio|french|german|spanish|chinese|japanese|archaeolog)/i],
+  ["humanities", /(histor|philosoph|english|literature|language|linguist|classics|theolog|religio|french|german|spanish|chinese|japanese|archaeolog|humanities)/i],
 ];
 export function subjectFromTitle(title) {
   for (const [key, re] of KEYWORDS) if (re.test(title)) return key;
@@ -901,29 +902,60 @@ function webCourses(rates) {
   const dir = path.join(OUT, "web");
   const info = {};
   for (const country of WEB_COUNTRIES) {
-    const ids = new Set((universities[country] ?? []).map((u) => u.i));
+    const byId = new Map((universities[country] ?? []).map((u) => [u.i, u]));
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => f === `${country}.json` || (country === "europe" && /^europe-.+\.json$/.test(f))) : [];
-    const out = [];
-    let n = 0;
+    const entries = {};
     for (const f of files) {
-      let data = {};
       try {
-        data = JSON.parse(readFileSync(path.join(dir, f), "utf8")).universities ?? {};
+        Object.assign(entries, JSON.parse(readFileSync(path.join(dir, f), "utf8")).universities ?? {});
       } catch {
-        continue;
-      }
-      for (const [id, x] of Object.entries(data)) {
-        if (!ids.has(id) || !x.courses?.length) continue;
-        n++;
-        for (const [title, level, months, fee, url, cur] of x.courses) {
-          let yearly = fee || 0;
-          if (yearly && cur && cur !== "EUR") yearly = rates[cur] ? Math.round(yearly * rates[cur]) : 0;
-          out.push([id, title, level, subjectFromTitle(title), months || 0, yearly, url || ""]);
-        }
+        /* a broken file: that shard keeps nothing this time */
       }
     }
+    // Entries that were read from the same website (a university and its faculty, a college on a
+    // university's site, campuses): their courses go to the main institution, once
+    const site = (id, x) => (x.sameAs ? `same:${x.sameAs}` : x.site ? String(x.site).toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "") : `id:${id}`);
+    const groups = new Map();
+    for (const [id, x] of Object.entries(entries)) {
+      if (!byId.has(id)) continue;
+      const key = x.sameAs && entries[x.sameAs] ? site(x.sameAs, entries[x.sameAs]) : site(id, x);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(id);
+    }
+    const out = [];
+    let n = 0;
+    let dropped = 0;
+    for (const ids of groups.values()) {
+      const withCourses = ids.filter((id) => entries[id].courses?.length);
+      if (!withCourses.length) continue;
+      const owner = mainInstitution(ids.map((id) => byId.get(id)));
+      const names = [...new Set(ids.map((id) => byId.get(id).n))].join(" ");
+      const seen = new Set();
+      let rows = [];
+      for (const id of withCourses) {
+        for (const [title, level, months, fee, url, cur] of entries[id].courses) {
+          const t = tidyWebTitle(title);
+          const key = `${t}|${level}`.toLowerCase().replace(/[^a-z0-9|]/g, "");
+          if (seen.has(key)) continue;
+          seen.add(key);
+          if (isJunkWebTitle(t, names)) {
+            dropped++;
+            continue;
+          }
+          let yearly = fee || 0;
+          if (yearly && cur && cur !== "EUR") yearly = rates[cur] ? Math.round(yearly * rates[cur]) : 0;
+          rows.push([owner.i, t, level, subjectFromTitle(t), months || 0, yearly, url || ""]);
+        }
+      }
+      // the site's people, office and guide pages read as courses ("Board of Auditors (Master's)")
+      const kept = dropPageTitles(rows.map((r) => [r[1], r]), subjectFromTitle).map((x) => x[1]);
+      dropped += rows.length - kept.length;
+      rows = kept;
+      if (rows.length) n++;
+      out.push(...rows);
+    }
     if (out.length) courses[country] = out;
-    info[country] = { courses: out.length, institutions: n };
+    info[country] = { courses: out.length, institutions: n, dropped };
   }
   return info;
 }

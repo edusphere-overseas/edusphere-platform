@@ -27,9 +27,22 @@ const nextConfig: NextConfig = {
   env: { SITE_ORIGIN: siteOrigin },
   cacheComponents: true,
   partialPrefetching: true,
+  // Careers applications send a CV (up to 4 MB) with the form
+  experimental: { serverActions: { bodySizeLimit: "5mb" } },
   // The course finder catalogue (data/catalogue/*.json) is read from disk by these pages
   outputFileTracingIncludes: Object.fromEntries(
-    ["/course-finder", "/apply", "/api/catalogue", "/portal/applications", "/destinations/[slug]", "/destinations/[slug]/universities"].map((r) => [
+    [
+      "/course-finder",
+      "/apply",
+      "/check-eligibility",
+      "/api/catalogue",
+      "/portal/applications",
+      "/destinations/[slug]",
+      "/destinations/[slug]/universities",
+      "/universities/[id]",
+      "/eduspherepanel/catalogue",
+      "/eduspherepanel/catalogue/[id]",
+    ].map((r) => [
       r,
       ["./data/catalogue/*.json"],
     ]),

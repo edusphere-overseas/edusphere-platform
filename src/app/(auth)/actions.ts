@@ -33,7 +33,7 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   if (!emailOk(email) || !password) return { error: "Enter your email and password.", values };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captcha(form) } });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captcha(form) } });
   if (error) {
     if (error.code === "email_not_confirmed") {
       return { error: "Please verify your email first: open the link we sent you.", values, unverifiedEmail: email };
@@ -41,7 +41,14 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     if (error.code === "invalid_credentials") return { error: "That email and password don't match.", values };
     return { error: friendly(error.message), values };
   }
-  redirect(safeNext(str(form, "next")));
+  const next = str(form, "next");
+  if (!next || safeNext(next) === "/portal") {
+    // Staff go straight to their own area rather than through the student portal
+    const { data: me } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
+    if (me?.role === "admin" || me?.role === "counsellor") redirect("/edusphereuser");
+    if (me?.role === "editor") redirect("/eduspherepanel");
+  }
+  redirect(safeNext(next));
 }
 
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {

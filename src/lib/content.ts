@@ -1,4 +1,4 @@
-import type { PortableTextBlock } from "next-sanity";
+import type { PortableTextBlock } from "@portabletext/types";
 import {
   defaultBanners,
   defaultHero,
@@ -16,6 +16,7 @@ import {
   slugify,
 } from "@/config/defaults";
 import { sanityQuery } from "@/sanity/fetch";
+import { cmsLibrary, cmsPost, cmsSite, type Review } from "@/lib/cms/store";
 import { defaultPortalServices, type PortalServiceSetting, type PortalServiceSettings } from "@/lib/portal/services";
 import { defaultIntro, introSettings, type IntroSettings } from "./intro";
 import { LIBRARY_QUERY, POST_QUERY, SITE_QUERY } from "@/sanity/queries";
@@ -65,7 +66,8 @@ export type OpenNowItem = {
   country?: string | null;
   flag?: string | null;
   summary: string;
-  details?: PortableTextBlock[] | null;
+  /** written in the content panel (text with simple formatting), or from the old content area */
+  details?: PortableTextBlock[] | string | null;
   opensAt?: string | null;
   closesAt?: string | null;
   officialLink?: string | null;
@@ -89,6 +91,7 @@ export type Sections = {
   stories: boolean;
   news: boolean;
   instagram: boolean;
+  careers: boolean;
 };
 
 export type DestinationCard = {
@@ -153,6 +156,8 @@ export type SiteContent = {
   onshore: { _id: string; title: string; provider?: string | null; location?: string | null; summary?: string | null; intakes?: string | null }[];
   team: { _id: string; name: string; role: string; bio?: string | null; languages?: string[] | null; office?: string | null; photo?: SanityPhoto | null }[];
   stories: Story[];
+  /** reviews added in the content panel, for the home page */
+  reviews: Review[];
   posts: PostCard[];
   nextEvent: PostCard | null;
 };
@@ -173,6 +178,7 @@ const defaultSections: Sections = {
   stories: true,
   news: true,
   instagram: true,
+  careers: true,
 };
 
 const digits = (v: string) => v.replace(/\D/g, "");
@@ -237,6 +243,7 @@ function defaults(): SiteContent {
     onshore: [],
     team: [],
     stories: [],
+    reviews: [],
     posts: [],
     nextEvent: null,
   };
@@ -280,16 +287,18 @@ type QueryResult = {
   onshore: SiteContent["onshore"];
   team: SiteContent["team"];
   stories: Story[] | null;
+  reviews?: Review[] | null;
   posts: PostCard[] | null;
   nextEvent: PostCard | null;
 };
 
 /**
- * All site content. Comes from the Content area (Sanity) once "Website settings"
- * exists there; until then the built-in defaults keep the site complete.
+ * All site content. Comes from the content panel (/eduspherepanel) once its Website settings exist;
+ * before the old content area's content was copied there, from the old content area (Sanity);
+ * and without either, the built-in defaults keep the site complete.
  */
 export async function getSiteContent(): Promise<SiteContent> {
-  const data = await sanityQuery<QueryResult>(SITE_QUERY);
+  const data = ((await cmsSite()) as QueryResult | null) ?? (await sanityQuery<QueryResult>(SITE_QUERY));
   if (!data?.settings) return defaults();
 
   const fallback = defaults();
@@ -337,6 +346,7 @@ export async function getSiteContent(): Promise<SiteContent> {
     onshore: data.onshore ?? [],
     team: (data.team ?? []).map(hasPhoto),
     stories: (data.stories ?? []).map(hasPhoto),
+    reviews: data.reviews ?? [],
     posts: (data.posts ?? []).map(hasImage),
     nextEvent: data.nextEvent ? hasImage(data.nextEvent) : null,
   };
@@ -365,6 +375,7 @@ export type Library = {
   destinations: Destination[];
   services: ServiceFull[];
   stories: Story[];
+  reviews: Review[];
   posts: PostCard[];
   faqs: { question: string; answer: string; category?: string | null }[];
   universities: { _id: string; name: string; flag: string; city?: string | null; website?: string | null; courses?: string[] | null; partner?: boolean | null }[];
@@ -414,7 +425,9 @@ function fullService(sv: Partial<ServiceFull> & { title: string; description: st
 }
 
 export async function getLibrary(): Promise<Library> {
-  const data = await sanityQuery<Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }>(LIBRARY_QUERY);
+  const data =
+    ((await cmsLibrary()) as (Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }) | null) ??
+    (await sanityQuery<Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }>(LIBRARY_QUERY));
   const site = await getSiteContent();
   const destinations = data?.destinations?.length
     ? data.destinations.filter((d) => d.id).map(fullDestination)
@@ -424,6 +437,7 @@ export async function getLibrary(): Promise<Library> {
     destinations,
     services,
     stories: (data?.stories ?? []).map(hasPhoto),
+    reviews: data?.reviews ?? [],
     posts: (data?.posts ?? []).map(hasImage),
     faqs: data?.faqs?.length ? data.faqs : defaultFaqs,
     universities: data?.universities ?? [],
@@ -431,14 +445,16 @@ export async function getLibrary(): Promise<Library> {
   };
 }
 
-export type Post = PostCard & { body?: PortableTextBlock[] | null; sourceLink?: string | null };
+export type Post = PostCard & { body?: PortableTextBlock[] | string | null; sourceLink?: string | null };
 
 export async function getPost(slug: string): Promise<Post | null> {
-  const p = await sanityQuery<Post | null>(POST_QUERY, { slug });
+  const fromPanel = await cmsPost(slug);
+  const p = fromPanel !== undefined ? (fromPanel as Post | null) : await sanityQuery<Post | null>(POST_QUERY, { slug });
   return p ? hasImage(p) : null;
 }
 
 export { telHref, whatsappHref } from "./links";
+export type { Review } from "@/lib/cms/store";
 
 /** Instagram post and reel links, cleaned: https://www.instagram.com/p/ABC123/ (at most 6) */
 function instagramLinks(raw?: string[] | null) {

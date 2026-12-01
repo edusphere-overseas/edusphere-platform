@@ -1,7 +1,9 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
+import { createClient as createDb } from "@supabase/supabase-js";
+import { portalConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/env";
 import { EUROPE_COUNTRIES } from "./destinations";
 import { AU_STATES, CATALOGUE_COUNTRIES, FEE_BUCKETS, isCountry, LEVELS, SUBJECTS, US_STATES, type CountryId } from "./catalogue-shared";
 
@@ -81,8 +83,52 @@ type Store = {
   /** rupees per unit of each currency */
   inr: Record<string, number>;
 };
-let store: Promise<Store> | null = null;
-const courseStores = new Map<string, Promise<Indexed<Course>[]>>();
+let store: { version: string; p: Promise<Store> } | null = null;
+let courseStores = new Map<string, Promise<Indexed<Course>[]>>();
+
+/** Cache tag of everything the course finder shows: changed when universities or courses are edited in the panel */
+export const CATALOGUE_TAG = "catalogue";
+
+/** "Data Science (MSc)" + "master" -> "datasciencemsc|master": a course from the monthly data, for the panel's edits */
+export const courseKey = (title: string, level: string) => `${fold(title).replace(/\s+/g, "")}|${level}`.slice(0, 300);
+
+export type UniversityEdit = { id: string; country: string; added: boolean; hidden: boolean; data: Record<string, unknown>; updated_at: string };
+export type CourseEdit = {
+  id: string;
+  university_id: string;
+  source_key: string | null;
+  hidden: boolean;
+  title: string;
+  level: string;
+  subject: string;
+  months: number;
+  fee: number;
+  url: string;
+  updated_at: string;
+};
+
+/** Universities and courses added, changed or hidden in the content panel */
+export async function catalogueEdits(): Promise<{ version: string; universities: UniversityEdit[]; courses: CourseEdit[] }> {
+  "use cache";
+  cacheTag(CATALOGUE_TAG);
+  cacheLife("hours");
+  if (!portalConfigured) return { version: "none", universities: [], courses: [] };
+  try {
+    const db = createDb(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const [u, c] = await Promise.all([
+      db.from("catalogue_universities").select("id, country, added, hidden, data, updated_at"),
+      db.from("catalogue_courses").select("id, university_id, source_key, hidden, title, level, subject, months, fee, url, updated_at").order("updated_at"),
+    ]);
+    if (u.error || c.error) throw new Error(u.error?.message ?? c.error?.message);
+    const universities = (u.data ?? []) as UniversityEdit[];
+    const courses = (c.data ?? []).map((x) => ({ ...x, fee: Number(x.fee) || 0 })) as CourseEdit[];
+    const latest = [...universities, ...courses].reduce((m, x) => (x.updated_at > m ? x.updated_at : m), "");
+    return { version: `${universities.length}:${courses.length}:${latest}`, universities, courses };
+  } catch (error) {
+    console.error("[catalogue] edits could not be loaded:", error instanceof Error ? error.message : error);
+    return { version: "error", universities: [], courses: [] };
+  }
+}
 
 const INR_FALLBACK: Record<string, number> = { USD: 88, GBP: 117, AUD: 58, CAD: 63, EUR: 102, NZD: 51 };
 const COUNTRY_CURRENCY = Object.fromEntries(CATALOGUE_COUNTRIES.map((c) => [c.id, c.currency])) as Record<string, string>;
@@ -109,13 +155,45 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-function loadStore() {
-  store ??= (async () => {
+async function loadStore() {
+  const edits = await catalogueEdits();
+  if (!store || store.version !== edits.version) {
+    courseStores = new Map();
+    store = { version: edits.version, p: buildStore(edits) };
+  }
+  return store.p;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const num = (v: unknown) => (Number(v) > 0 ? Number(v) : 0);
+
+/** A university from the monthly data with the panel's changes, or one added in the panel */
+function edited(base: RawUni | null, e: UniversityEdit | undefined): RawUni | null {
+  if (!e) return base;
+  const d = e.data;
+  const out: RawUni = base ? { ...base } : { i: e.id, n: "", c: e.country };
+  if (str(d.name)) out.n = str(d.name);
+  if ("region" in d) out.r = str(d.region);
+  if ("city" in d) out.t = str(d.city);
+  if ("website" in d) out.w = str(d.website);
+  if (num(d.size)) out.k = num(d.size);
+  if ("feeYear" in d) out.f = num(d.feeYear);
+  if (str(d.currency)) out.cur = str(d.currency);
+  if ("pgwp" in d) out.p = d.pgwp ? 1 : 0;
+  if (d.type === "public" || d.type === "private") out.ty = d.type;
+  return out;
+}
+
+function buildStore(edits: Awaited<ReturnType<typeof catalogueEdits>>): Promise<Store> {
+  return (async () => {
     const raw = await readJson<{ generatedAt: string; inr?: Record<string, number | string>; items: RawUni[] }>("universities.json");
     const list: Indexed<University>[] = [];
     const byId = new Map<string, University>();
-    for (const u of raw?.items ?? []) {
-      if (!isCountry(u.c) || !u.n) continue;
+    const uniEdits = new Map(edits.universities.map((e) => [e.id, e]));
+    const items = [...(raw?.items ?? []).map((u) => edited(u, uniEdits.get(u.i))), ...edits.universities.filter((e) => e.added).map((e) => edited(null, e))];
+    for (const u of items) {
+      if (!u || !isCountry(u.c) || !u.n || uniEdits.get(u.i)?.hidden) continue;
+      if (byId.has(u.i)) continue;
       const region = u.r ?? "";
       const city = u.t ?? "";
       const item: University = {
@@ -145,7 +223,7 @@ function loadStore() {
     const fees = new Map<string, Map<string, number[]>>();
     await Promise.all(
       CATALOGUE_COUNTRIES.filter((c) => c.courses).map(async (c) => {
-        for (const { item: course } of await loadCourses(c.id, byId)) {
+        for (const { item: course } of await loadCourses(c.id, byId, edits.courses)) {
           const u = course.university;
           u.courses += 1;
           let st = stats.get(u.id);
@@ -170,19 +248,30 @@ function loadStore() {
     }
     return { generatedAt: raw?.generatedAt ?? null, list, byId, stats, inr };
   })();
-  return store;
 }
 
-function loadCourses(country: string, byId: Map<string, University>) {
+function loadCourses(country: string, byId: Map<string, University>, edits: CourseEdit[] = []) {
   let p = courseStores.get(country);
   if (!p) {
     p = (async () => {
       const raw = await readJson<{ items: RawCourse[] }>(`courses-${country}.json`);
+      const changed = new Map(edits.filter((e) => e.source_key).map((e) => [`${e.university_id}|${e.source_key}`, e]));
       const out: Indexed<Course>[] = [];
+      const push = (university: University, title: string, level: string, subject: string, months: number, fee: number, url: string) =>
+        out.push({ item: { university, title, level, subject, months: months || 0, fee: fee || 0, url: url || "" }, hay: fold(`${title} ${university.name} ${university.city} ${university.region}`) });
       for (const [uid, title, level, subject, months, fee, url] of raw?.items ?? []) {
         const university = byId.get(uid);
         if (!university || !title) continue;
-        out.push({ item: { university, title, level, subject, months: months || 0, fee: fee || 0, url: url || "" }, hay: fold(`${title} ${university.name} ${university.city} ${university.region}`) });
+        const e = changed.get(`${uid}|${courseKey(title, level)}`);
+        if (e?.hidden) continue;
+        if (e) push(university, e.title, e.level, e.subject, e.months, e.fee, e.url);
+        else push(university, title, level, subject, months, fee, url);
+      }
+      // courses added in the panel
+      for (const e of edits) {
+        const university = byId.get(e.university_id);
+        if (e.source_key || e.hidden || !university || university.country !== country) continue;
+        push(university, e.title, e.level, e.subject, e.months, e.fee, e.url);
       }
       return out;
     })();
@@ -489,6 +578,7 @@ export function durationText(months: number) {
 
 export async function catalogueSummary() {
   "use cache";
+  cacheTag(CATALOGUE_TAG);
   cacheLife("days");
   const counts = await catalogueCounts();
   const total = Object.values(counts).reduce((a, c) => ({ universities: a.universities + c.universities, courses: a.courses + c.courses }), { universities: 0, courses: 0 });
@@ -523,6 +613,7 @@ export type EuropeCountryStats = { universities: number; courses: number; cities
 /** Universities, courses and main cities per European country (keyed by the country's name, e.g. "Germany") */
 export async function europeCountryStats(): Promise<Record<string, EuropeCountryStats>> {
   "use cache";
+  cacheTag(CATALOGUE_TAG);
   cacheLife("days");
   const { list } = await loadStore();
   const out: Record<string, EuropeCountryStats & { cityCount: Map<string, number> }> = {};
@@ -544,6 +635,7 @@ export async function europeCountryStats(): Promise<Record<string, EuropeCountry
 /** The biggest universities of one place (a European country, a US state…) */
 export async function topUniversitiesIn(country: string, place: string, limit = 6): Promise<UniversityHit[]> {
   "use cache";
+  cacheTag(CATALOGUE_TAG);
   cacheLife("days");
   if (!isCountry(country)) return [];
   return (await listUniversities({ q: "", country, levels: [], subjects: [], locations: [place], fee: "", types: [] }, { limit })).items;
@@ -552,6 +644,7 @@ export async function topUniversitiesIn(country: string, place: string, limit = 
 /** The header's "Study abroad" menu: per country, its biggest locations and well-known universities. */
 export async function studyMenu(): Promise<StudyMenuCountry[]> {
   "use cache";
+  cacheTag(CATALOGUE_TAG);
   cacheLife("days");
   const { list, byId } = await loadStore();
   const counts = await catalogueCounts();
@@ -582,6 +675,7 @@ export async function studyMenu(): Promise<StudyMenuCountry[]> {
 /** For a country page: the well-known universities first, then the biggest. */
 export async function topUniversities(country: string, limit = 6): Promise<UniversityHit[]> {
   "use cache";
+  cacheTag(CATALOGUE_TAG);
   cacheLife("days");
   if (!isCountry(country)) return [];
   const all = (await listUniversities({ q: "", country, levels: [], subjects: [], locations: [], fee: "", types: [] }, { limit: 5000 })).items;
@@ -593,6 +687,7 @@ export async function topUniversities(country: string, limit = 6): Promise<Unive
 /** Everything the university page shows, cached per university. */
 export async function universityDetails(id: string) {
   "use cache";
+  cacheTag(CATALOGUE_TAG);
   cacheLife("days");
   const { byId, stats, inr } = await loadStore();
   const u = byId.get(id);

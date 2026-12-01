@@ -3,14 +3,25 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { GoogleIcon } from "@/components/icons";
 import { StoryCard } from "@/components/pages/StoryCard";
 import { GoogleReviews } from "@/components/reviews/GoogleReviews";
+import { ReviewCard } from "@/components/reviews/ReviewCard";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
-import type { Story } from "@/lib/content";
+import type { Review, Story } from "@/lib/content";
 import type { PlaceReviews } from "@/lib/reviews";
 
-/** Student stories (with consent) and live Google reviews. Hidden when there is neither. */
-export function Stories({ stories, reviews, googleUrl }: { stories: Story[]; reviews: PlaceReviews | null; googleUrl?: string | null }) {
-  if (stories.length === 0 && !reviews) {
+/** Student stories (with consent), reviews added in the content panel and live Google reviews. Hidden when there are none. */
+export function Stories({
+  stories,
+  reviews,
+  ownReviews = [],
+  googleUrl,
+}: {
+  stories: Story[];
+  reviews: PlaceReviews | null;
+  ownReviews?: Review[];
+  googleUrl?: string | null;
+}) {
+  if (stories.length === 0 && !reviews && ownReviews.length === 0) {
     if (!googleUrl) return null;
     return (
       <section className="pb-20 sm:pb-24">
@@ -59,6 +70,15 @@ export function Stories({ stories, reviews, googleUrl }: { stories: Story[]; rev
             {stories.slice(0, 3).map((s, i) => (
               <Reveal key={s._id} delay={(i % 3) * 0.06} className="h-full">
                 <StoryCard s={s} />
+              </Reveal>
+            ))}
+          </div>
+        )}
+        {ownReviews.length > 0 && (
+          <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {ownReviews.slice(0, 3).map((r, i) => (
+              <Reveal key={r._id} delay={(i % 3) * 0.06} className="h-full">
+                <ReviewCard r={r} clamp />
               </Reveal>
             ))}
           </div>

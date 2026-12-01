@@ -4,7 +4,7 @@ import { SANITY_TAG } from "./tags";
 
 /**
  * Cached Sanity query. Results are shared by every visitor and refreshed about
- * once a minute, or immediately when the Sanity webhook calls /api/revalidate.
+ * once a minute. Only used until the content is copied into the content panel.
  * Returns null if Sanity can't be reached, so the site falls back to defaults.
  */
 export async function sanityQuery<T>(query: string, params: Record<string, unknown> = {}): Promise<T | null> {

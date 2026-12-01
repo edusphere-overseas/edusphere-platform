@@ -50,7 +50,7 @@ export const PORTAL_LEVEL: Record<string, string> = {
   doctorate: "PhD",
 };
 
-type Rule = {
+export type Rule = {
   /** usual minimum, as a percentage */
   min: number;
   /** what the better-known universities usually ask for */
@@ -63,11 +63,15 @@ type Rule = {
   notes?: string[];
 };
 
-const UG: QualificationId[] = ["12th", "diploma", "bachelor3", "bachelor4", "master"];
-const PG: QualificationId[] = ["bachelor3", "bachelor4", "master"];
+export const UG: QualificationId[] = ["12th", "diploma", "bachelor3", "bachelor4", "master"];
+export const PG: QualificationId[] = ["bachelor3", "bachelor4", "master"];
 
-/** Typical requirements. Levels: foundation, diploma, bachelor, pgcert, master, doctorate. */
-const RULES: Record<string, Record<string, Rule>> = {
+/**
+ * Typical requirements (the built-in defaults). Levels: foundation, diploma, bachelor, pgcert, master, doctorate.
+ * Changes made in the content panel (Eligibility rules) are passed in as `rules` (src/lib/cms/rules.ts).
+ */
+export type Rules = Record<string, Record<string, Rule>>;
+export const DEFAULT_RULES: Rules = {
   uk: {
     foundation: { min: 50, competitive: 60, ielts: 5.0, band: 4.5, needs: UG },
     diploma: { min: 50, competitive: 60, ielts: 5.5, band: 5.0, needs: UG },
@@ -132,13 +136,13 @@ const RULES: Record<string, Record<string, Rule>> = {
   },
 };
 
-export function requirements(country: string, level: string) {
-  return RULES[country]?.[level] ?? RULES.uk[level] ?? null;
+export function requirements(country: string, level: string, rules: Rules = DEFAULT_RULES) {
+  return rules[country]?.[level] ?? rules.uk?.[level] ?? DEFAULT_RULES[country]?.[level] ?? DEFAULT_RULES.uk[level] ?? null;
 }
 
 /** "Bachelor's degree with 55 to 65% · IELTS 6.5 (no band below 6.0)" */
-export function requirementText(country: string, level: string) {
-  const r = requirements(country, level);
+export function requirementText(country: string, level: string, rules: Rules = DEFAULT_RULES) {
+  const r = requirements(country, level, rules);
   if (!r) return null;
   const needs = r.needs.includes("12th") ? "12th (PUC) or equivalent" : r.needs.length === 1 && r.needs[0] === "master" ? "a master's degree" : "a bachelor's degree";
   return {
@@ -212,8 +216,8 @@ const LEVEL_NAMES: Record<string, string> = {
   doctorate: "a PhD",
 };
 
-export function checkEligibilityRules(input: EligibilityInput, thisYear: number): EligibilityResult | null {
-  const r = requirements(input.country, input.level);
+export function checkEligibilityRules(input: EligibilityInput, thisYear: number, rules: Rules = DEFAULT_RULES): EligibilityResult | null {
+  const r = requirements(input.country, input.level, rules);
   if (!r) return null;
   const pct = Math.round(toPercent(input.score, input.scale) * 10) / 10;
   const ielts = input.test === "none" ? 0 : toIelts(input.test, input.testScore);

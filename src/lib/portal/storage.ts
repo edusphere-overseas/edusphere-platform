@@ -8,13 +8,14 @@ import { ALLOWED_TYPES, MAX_FILE_BYTES } from "./journey";
  * Files are never public: uploads and downloads use signed links that expire in minutes.
  */
 
-const bucket = () => process.env.R2_BUCKET ?? "";
+export const bucket = () => process.env.R2_BUCKET ?? "";
 
 export const storageConfigured = () =>
   Boolean(bucket() && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && (process.env.R2_ENDPOINT || process.env.R2_ACCOUNT_ID));
 
 let s3: S3Client | null = null;
-function client() {
+/** The storage client (website files and careers use it too: src/lib/cms/media.ts) */
+export function client() {
   if (!storageConfigured()) throw new Error("Document storage is not configured");
   s3 ??= new S3Client({
     region: "auto",

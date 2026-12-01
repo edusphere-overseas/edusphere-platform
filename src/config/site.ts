@@ -1,7 +1,7 @@
 /**
  * Site-wide settings for Step 1.
  *
- * In Step 2 these values move into Sanity (Content area of the admin portal):
+ * Built-in fallback values, used until Website settings are saved in the content panel:
  * Offices, Contact details and Site settings. Until then, edit them here.
  */
 
@@ -159,7 +159,7 @@ export const flagStrip: { code: string; name: string }[] = [
   { code: "ca", name: "Canada" },
 ];
 
-/** News ticker. In Step 2 these come from Sanity with start and end dates. */
+/** News ticker fallback. The content panel has its own, with start and end dates. */
 export const tickerItems: { tag: string; text: string; href?: string }[] = [
   { tag: "Counselling", text: "Free one-to-one counselling sessions in Mangaluru, online or in person" },
   { tag: "Destinations", text: "Personal guidance for the UK, Europe, Australia, New Zealand, the USA and Canada" },

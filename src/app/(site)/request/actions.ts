@@ -160,7 +160,7 @@ export async function requestFromWebsite(_: RequestState, form: FormData): Promi
           isNew ? `Their portal account has been created${inPortal ? " and the request is on their Services page" : ""}.` : "This email already had a portal account.",
           "It's in the enquiry inbox of the staff dashboard.",
         ],
-        button: { label: "Open enquiries", path: "/staff/enquiries" },
+        button: { label: "Open enquiries", path: "/edusphereuser/enquiries" },
       });
     }
   } catch (e) {

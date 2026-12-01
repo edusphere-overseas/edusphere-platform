@@ -14,6 +14,10 @@ import { services, serviceBySlug } from "@/lib/portal/services";
 import { portalConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
+// Waits for the page's data on the server: its shell can't be prerendered for addresses
+// added after the build, and must be rebuilt whenever content is saved in the panel
+export const instant = false;
+
 export function generateStaticParams() {
   return services.map((s) => ({ service: s.slug }));
 }
@@ -112,7 +116,7 @@ async function RequestForm({ slug, searchParams }: { slug: string; searchParams:
               {staff ? (
                 <>
                   Add a service request for a student from their page in the{" "}
-                  <Link href="/staff/students" className="font-semibold text-teal hover:text-navy">
+                  <Link href="/edusphereuser/students" className="font-semibold text-teal hover:text-navy">
                     staff dashboard
                   </Link>
                   .

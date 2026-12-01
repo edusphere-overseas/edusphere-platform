@@ -4,17 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const base = [
-  { href: "/staff", label: "Overview" },
-  { href: "/staff/enquiries", label: "Enquiries" },
-  { href: "/staff/students", label: "Students" },
+  { href: "/edusphereuser", label: "Overview" },
+  { href: "/edusphereuser/enquiries", label: "Enquiries" },
+  { href: "/edusphereuser/students", label: "Students" },
 ];
 
-const isActive = (path: string, href: string) => (href === "/staff" ? path === "/staff" : path === href || path.startsWith(href + "/"));
+const isActive = (path: string, href: string) => (href === "/edusphereuser" ? path === "/edusphereuser" : path === href || path.startsWith(href + "/"));
 
 /** Staff sections: in the header on wide screens, a scrolling bar under it on phones. */
 export function StaffNav({ admin, variant }: { admin: boolean; variant: "header" | "bar" }) {
   const path = usePathname();
-  const items = admin ? [...base, { href: "/staff/team", label: "Team" }] : base;
+  const items = admin ? [...base, { href: "/edusphereuser/careers", label: "Careers" }, { href: "/edusphereuser/team", label: "Team" }] : base;
   return (
     <nav aria-label="Staff" className={variant === "header" ? "hidden items-center gap-1 lg:flex" : "flex gap-1 overflow-x-auto px-4 pb-3 sm:px-8 lg:hidden"}>
       {items.map(({ href, label }) => {
@@ -37,7 +37,7 @@ export function StaffNav({ admin, variant }: { admin: boolean; variant: "header"
 /** Tabs on a student's record. */
 export function StudentTabs({ id, counts }: { id: string; counts: { documents: number; services: number } }) {
   const path = usePathname();
-  const root = `/staff/students/${id}`;
+  const root = `/edusphereuser/students/${id}`;
   const tabs = [
     { href: root, label: "Overview" },
     { href: `${root}/documents`, label: "Documents", badge: counts.documents },

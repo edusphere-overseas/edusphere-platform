@@ -32,7 +32,7 @@ export default async function Home() {
       {show.services && <Services items={c.services} />}
       {show.journey && <Journey />}
       <CourseCta finderOn={show.courseFinder} whatsapp={c.whatsappNumber} />
-      {(show.stories || show.reviews) && <Stories stories={show.stories ? c.stories : []} reviews={reviews} googleUrl={googleUrl} />}
+      {(show.stories || show.reviews) && <Stories stories={show.stories ? c.stories : []} reviews={reviews} ownReviews={show.reviews ? c.reviews : []} googleUrl={googleUrl} />}
       {show.ukOnshore && <UkOnshore programmes={c.onshore} whatsapp={c.whatsappNumber} />}
       {show.news && <NewsTeaser posts={c.posts} nextEvent={c.nextEvent} />}
       {show.instagram && instagram && <Instagram url={instagram.url} handle={instagram.handle} posts={c.instagramPosts} />}

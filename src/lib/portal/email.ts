@@ -103,7 +103,7 @@ export const emails = {
       button: { label: "View the request", path: "/portal/services" },
     }),
 
-  staffServiceRequested: (to: string, serviceTitle: string, studentName: string, summary: string, path = "/staff") =>
+  staffServiceRequested: (to: string, serviceTitle: string, studentName: string, summary: string, path = "/edusphereuser") =>
     sendEmail({
       to,
       subject: `New request: ${serviceTitle} for ${studentName}`,
@@ -112,7 +112,7 @@ export const emails = {
       button: { label: "Open in the staff dashboard", path },
     }),
 
-  newMessageForStaff: (to: string, studentName: string, preview: string, path = "/staff") =>
+  newMessageForStaff: (to: string, studentName: string, preview: string, path = "/edusphereuser") =>
     sendEmail({
       to,
       subject: `New portal message about ${studentName}`,

@@ -11,7 +11,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export const getStudent = cache(async (id: string) => {
   if (!uuid.test(id)) notFound();
-  const s = await getStaff(`/staff/students/${id}`);
+  const s = await getStaff(`/edusphereuser/students/${id}`);
   if (!s.allowed) notFound();
   const [{ data: profile }, { data: details }] = await Promise.all([
     s.supabase.from("profiles").select("id, full_name, email, phone, role, created_at, onboarded_at, invited_by").eq("id", id).maybeSingle(),

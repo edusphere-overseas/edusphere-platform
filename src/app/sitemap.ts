@@ -1,12 +1,13 @@
 import type { MetadataRoute } from "next";
 import { site } from "@/config/site";
 import { countryInfo, prebuiltUniversityIds, universityHref } from "@/lib/catalogue";
+import { cmsVacancies } from "@/lib/cms/store";
 import { getLibrary, getSiteContent } from "@/lib/content";
 import { EUROPE_COUNTRIES } from "@/lib/destinations";
 import { requestHref, services } from "@/lib/portal/services";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [c, lib, unis] = await Promise.all([getSiteContent(), getLibrary(), prebuiltUniversityIds()]);
+  const [c, lib, unis, jobs] = await Promise.all([getSiteContent(), getLibrary(), prebuiltUniversityIds(), cmsVacancies()]);
   const pages = [
     "",
     "/destinations",
@@ -23,6 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/apply",
     "/check-eligibility",
     "/uk-onshore",
+    "/careers",
     ...services.map(requestHref),
     ...(c.sections.courseFinder ? ["/course-finder"] : []),
   ];
@@ -37,6 +39,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { url: `${site.url}/destinations/${e.id}/universities`, changeFrequency: "monthly" as const, priority: 0.5 },
     ]),
     ...unis.map((id) => ({ url: `${site.url}${universityHref(id)}`, changeFrequency: "monthly" as const, priority: 0.5 })),
+    ...jobs.map((j) => ({ url: `${site.url}/careers/${j.slug}`, changeFrequency: "weekly" as const, priority: 0.5 })),
     ...lib.posts.map((p) => ({ url: `${site.url}/news/${p.slug}`, lastModified: p.date, changeFrequency: "yearly" as const, priority: 0.5 })),
   ];
 }

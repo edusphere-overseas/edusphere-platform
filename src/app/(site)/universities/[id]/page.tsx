@@ -21,6 +21,11 @@ import {
 } from "@/lib/catalogue";
 import { getSiteContent, whatsappHref } from "@/lib/content";
 import { countryShort, requirementText } from "@/lib/eligibility";
+import { eligibilityRules } from "@/lib/cms/rules";
+
+// Waits for the page's data on the server: its shell can't be prerendered for addresses
+// added after the build, and must be rebuilt whenever content is saved in the panel
+export const instant = false;
 
 export async function generateStaticParams() {
   return (await prebuiltUniversityIds()).map((id) => ({ id }));
@@ -82,7 +87,7 @@ function UniversitySkeleton() {
 }
 
 async function University({ params }: { params: PageProps<"/universities/[id]">["params"] }) {
-  const [d, c] = await Promise.all([load(params), getSiteContent()]);
+  const [d, c, ruleSet] = await Promise.all([load(params), getSiteContent(), eligibilityRules()]);
   if (!d) notFound();
   const u = d.university;
   const info = countryInfo(u.country)!;
@@ -253,7 +258,7 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
               </p>
               <div className="mt-5 grid gap-3 lg:grid-cols-2">
                 {admissionLevels.map((l) => {
-                  const r = requirementText(u.country, l);
+                  const r = requirementText(u.country, l, ruleSet);
                   if (!r) return null;
                   return (
                     <div key={l} className="rounded-2xl bg-white p-5 ring-1 ring-deep/8">

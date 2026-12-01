@@ -5,6 +5,7 @@ import { CtaBand } from "@/components/pages/CtaBand";
 import { PageHero } from "@/components/pages/PageHero";
 import { StoryCard } from "@/components/pages/StoryCard";
 import { GoogleReviews } from "@/components/reviews/GoogleReviews";
+import { ReviewCard } from "@/components/reviews/ReviewCard";
 import { Reveal } from "@/components/ui/Reveal";
 import { getLibrary, getSiteContent } from "@/lib/content";
 import { getPlaceReviews } from "@/lib/reviews";
@@ -30,7 +31,7 @@ export default async function StoriesPage() {
             In our students&apos; <span className="text-teal-light">own words</span>
           </>
         }
-        intro="Every story here is shared with the student's written permission. Our Google reviews are shown exactly as they appear on Google."
+        intro="Every story and review here is shared with the person's permission. Our Google reviews are shown exactly as they appear on Google."
       />
 
       <section className="py-16 sm:py-20">
@@ -54,6 +55,21 @@ export default async function StoriesPage() {
           )}
         </div>
       </section>
+
+      {c.sections.reviews && lib.reviews.length > 0 && (
+        <section id="reviews" className="scroll-mt-24 border-t border-white/8 py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
+            <h2 className="mb-8 text-3xl font-extrabold tracking-[-0.02em] text-white">What students and parents say</h2>
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {lib.reviews.map((r, i) => (
+                <Reveal key={r._id} delay={(i % 3) * 0.06} className="h-full">
+                  <ReviewCard r={r} />
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {reviews ? (
         <section className="border-t border-white/8 bg-deeper py-16 sm:py-20">

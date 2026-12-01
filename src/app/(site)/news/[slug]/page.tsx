@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PortableText } from "next-sanity";
+import { RichText } from "@/components/ui/RichText";
 import { ArrowLeft, CalendarClock, ExternalLink, MapPin } from "lucide-react";
 import { CtaBand } from "@/components/pages/CtaBand";
 import { PageHero } from "@/components/pages/PageHero";
@@ -10,6 +10,10 @@ import { SanityImage } from "@/components/ui/SanityImage";
 import { getLibrary, getPost, getSiteContent } from "@/lib/content";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { site } from "@/config/site";
+
+// Waits for the page's data on the server: its shell can't be prerendered for addresses
+// added after the build, and must be rebuilt whenever content is saved in the panel
+export const instant = false;
 
 export async function generateStaticParams() {
   const lib = await getLibrary();
@@ -85,7 +89,7 @@ export default async function PostPage({ params }: PageProps<"/news/[slug]">) {
           )}
           {p.body && p.body.length > 0 && (
             <div className="space-y-5 text-[1.05rem] leading-[1.8] text-white/80 [&_a]:font-semibold [&_a]:text-teal-light [&_a]:underline [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-extrabold [&_h2]:text-white [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-white [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
-              <PortableText value={p.body} />
+              <RichText value={p.body} />
             </div>
           )}
           {p.sourceLink && (

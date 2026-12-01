@@ -2,7 +2,7 @@
 
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import type { ActionState } from "@/app/staff/_actions";
+import type { ActionState } from "@/app/edusphereuser/_actions";
 import { FormError } from "@/components/portal/FormBits";
 import { btnPrimary } from "@/components/portal/ui";
 

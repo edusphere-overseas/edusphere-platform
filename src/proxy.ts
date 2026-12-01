@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims?.sub);
   const { pathname, search } = request.nextUrl;
 
-  const isPrivate = ["/portal", "/staff"].some((p) => pathname === p || pathname.startsWith(p + "/")) || pathname === "/welcome";
+  const isPrivate = ["/portal", "/edusphereuser", "/eduspherepanel"].some((p) => pathname === p || pathname.startsWith(p + "/")) || pathname === "/welcome";
   if (!signedIn && isPrivate) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
@@ -53,5 +53,5 @@ function redirectWith(response: NextResponse, url: URL) {
 }
 
 export const config = {
-  matcher: ["/portal/:path*", "/staff/:path*", "/welcome", "/sign-in", "/sign-up", "/reset-password", "/auth/:path*"],
+  matcher: ["/portal/:path*", "/edusphereuser/:path*", "/eduspherepanel/:path*", "/welcome", "/sign-in", "/sign-up", "/reset-password", "/auth/:path*"],
 };

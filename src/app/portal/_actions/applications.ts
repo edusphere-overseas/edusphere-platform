@@ -54,7 +54,7 @@ export async function addUniversity(_: AddUniversityState, form: FormData): Prom
       subject: `${contacts.studentName} added ${c.university} to their list`,
       heading: "A university was added in the portal",
       lines: [`${who} added this to the application tracker as a shortlist entry:`, describeChoice(c), "Move it to Applied once the application is sent."],
-      button: { label: "Open the student", path: `/staff/students/${p.student.id}` },
+      button: { label: "Open the student", path: `/edusphereuser/students/${p.student.id}` },
     });
   }
   redirect(`/portal/applications?added=${data.id}`);

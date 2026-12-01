@@ -88,7 +88,7 @@ async function Apply({ searchParams }: { searchParams: PageProps<"/apply">["sear
         <h2 className="text-xl font-extrabold text-deep">You&apos;re signed in as staff</h2>
         <p className="mt-2 leading-relaxed text-slate">
           Add universities for a student from their page in the{" "}
-          <Link href="/staff/students" className="font-semibold text-teal hover:text-navy">
+          <Link href="/edusphereuser/students" className="font-semibold text-teal hover:text-navy">
             staff dashboard
           </Link>
           . Sign out to try the student form.

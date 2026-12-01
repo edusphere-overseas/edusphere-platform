@@ -1,5 +1,5 @@
 import { CalendarClock, ExternalLink, ShieldCheck } from "lucide-react";
-import { PortableText } from "next-sanity";
+import { RichText } from "@/components/ui/RichText";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { WhatsAppIcon } from "@/components/icons";
@@ -63,8 +63,8 @@ export function OpenNow({ items, whatsapp }: { items: OpenNowItem[]; whatsapp: s
                       <span className="group-open:hidden">Eligibility and how we help</span>
                       <span className="hidden group-open:inline">Hide details</span>
                     </summary>
-                    <div className="space-y-3 px-4 pb-4 text-sm leading-relaxed text-white/75 [&_h3]:mt-4 [&_h3]:font-bold [&_h3]:text-white">
-                      <PortableText value={p.details} />
+                    <div className="space-y-3 px-4 pb-4 text-sm leading-relaxed text-white/75 [&_h3]:mt-4 [&_h3]:font-bold [&_h3]:text-white [&_a]:font-semibold [&_a]:text-teal-light [&_a]:underline [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc">
+                      <RichText value={p.details} />
                     </div>
                   </details>
                 )}

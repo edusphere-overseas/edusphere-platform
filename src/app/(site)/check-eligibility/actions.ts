@@ -3,6 +3,7 @@
 import { describeEducation, readEducation } from "@/lib/apply";
 import { countryInfo, getUniversity, isCountry, levelLabel, listUniversities, locationLabel, normaliseFilters } from "@/lib/catalogue";
 import { checkEligibilityRules, countryShort, requirementText, type EligibilityResult } from "@/lib/eligibility";
+import { eligibilityRules } from "@/lib/cms/rules";
 import { europeCountry } from "@/lib/destinations";
 import { isIntake } from "@/lib/intakes";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
@@ -63,9 +64,11 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
 
   const uni = ref ? await getUniversity(ref) : null;
   const universityName = uni && uni.country === country ? uni.name : typed;
+  const ruleSet = await eligibilityRules();
   const rules = checkEligibilityRules(
     { country, place: eu?.name, level: e.level, qualification: e.qualification, score: e.score, scale: e.scale, passingYear: e.passingYear, test: e.test, testScore: e.testScore, backlogs: e.backlogs },
     thisYear,
+    ruleSet,
   );
   if (!rules) return { error: "Please choose what you'd like to study.", field: "level" };
 
@@ -85,7 +88,7 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
 
   const result = {
     ...rules,
-    requirements: requirementText(country, e.level),
+    requirements: requirementText(country, e.level, ruleSet),
     university: uni && uni.country === country ? { id: uni.id, name: uni.name } : null,
     typed: uni ? "" : typed,
     suggestions,
@@ -129,7 +132,7 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
           subject: `Eligibility check: ${name} for ${levelLabel(e.level)} in ${where}`,
           heading: "New eligibility check",
           lines: [`${name} · ${phone} · ${email}`, ...lines, "It's in the enquiry inbox of the staff dashboard."],
-          button: { label: "Open enquiries", path: "/staff/enquiries" },
+          button: { label: "Open enquiries", path: "/edusphereuser/enquiries" },
         });
     }
   } catch (err) {

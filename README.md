@@ -2,11 +2,11 @@
 
 The new Edusphere Overseas site, built to the **Website Plan, Version 1**.
 
-**Stack:** Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Motion · Sanity (content) · Supabase (portal) · Cloudflare R2 (documents) · Vercel.
-Coming in later steps: Supabase (portal, Mumbai region), Cloudflare R2 and Turnstile, Resend.
+**Stack:** Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Motion · Supabase (portal, content panel) · Cloudflare R2 (documents, website photos) · Turnstile · Resend · Vercel.
 
 **Live preview:** on Vercel (project `edusphere-platform`); search engines are kept out until launch.
-**Admin portal:** `/admin` → **Content** at `/admin/content` (Sanity Studio; sign in with your invited Sanity account)
+**Content panel:** `/eduspherepanel` (admins and content editors: website content, reviews, vacancies, course finder universities and courses, eligibility rules)
+**Staff area:** `/edusphereuser` (counsellors and admins: enquiries, students, job applications for admins)
 
 ## Run it on your computer
 
@@ -22,20 +22,18 @@ npm run build      # production build, the same one Vercel runs
 
 | What | Where |
 | --- | --- |
-| Banners, ticker, offices, contact details, social links, destinations, services, "Open now", UK onshore programmes, team, office photos, section switches, hero text | **Admin → Content** (Sanity) |
-| Built-in fallback content (used until Content is set up) | `src/config/site.ts` |
-| Content types (what fields the team can edit) | `src/sanity/schemaTypes/` |
-| Content menu layout | `src/sanity/structure.ts` |
-| How the site reads content | `src/sanity/queries.ts`, `src/lib/content.ts` |
+| Banners, ticker, offices, contact details, social links, destinations, services, "Open now", UK onshore programmes, team, reviews, vacancies, section switches, hero text | **Content panel** (`/eduspherepanel`) |
+| Built-in fallback content (used until the panel has Website settings) | `src/config/site.ts`, `src/lib/content.ts` |
+| Content types (what fields the team can edit) | `src/lib/cms/schema.ts` |
+| How the site reads content | `src/lib/cms/store.ts`, `src/lib/content.ts` |
+| Course finder edits and eligibility rules | `src/lib/catalogue.ts`, `src/lib/cms/rules.ts` |
 | Brand colours, animations | `src/app/globals.css` |
 | Logo (vector) and loading animation | `src/components/brand/` |
 | Home page sections | `src/components/home/` |
 | Header, footer, ticker, WhatsApp button | `src/components/layout/` |
 | Country flags (MIT licence) | `public/flags/` |
 
-Published changes appear on the website within about a minute. For instant updates, add a Sanity webhook to `/api/revalidate` with a secret, and the same secret as `SANITY_REVALIDATE_SECRET` in Vercel.
-
-To give a team member access to Content, invite them to the **Edusphere Platform** project at sanity.io/manage → Members.
+Saved changes are live straight away. To let a team member edit content, give their portal account the **Editor** role (staff area → Team). The old Sanity content area is only read once, by **Copy from old content area** in the panel.
 
 ## Logo loading animation
 

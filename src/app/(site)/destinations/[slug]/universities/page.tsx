@@ -11,6 +11,10 @@ import { shortName } from "@/lib/format";
 import { EUROPE_COUNTRIES, europeCountry } from "@/lib/destinations";
 import { europeCountryStats } from "@/lib/catalogue";
 
+// Waits for the page's data on the server: its shell can't be prerendered for addresses
+// added after the build, and must be rebuilt whenever content is saved in the panel
+export const instant = false;
+
 const fmt = (n: number) => n.toLocaleString("en-IN");
 
 export async function generateStaticParams() {

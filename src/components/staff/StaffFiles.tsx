@@ -1,5 +1,5 @@
 import { CheckCircle2, ExternalLink, FileText, ImageIcon, RotateCcw } from "lucide-react";
-import { reviewDocument } from "@/app/staff/_actions";
+import { reviewDocument } from "@/app/edusphereuser/_actions";
 import { DocBadge, formatDate, input } from "@/components/portal/ui";
 import type { DocRow } from "@/lib/portal/data";
 import { itemStatus } from "@/lib/portal/journey";

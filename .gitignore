@@ -44,3 +44,6 @@ next-env.d.ts
 # flags copied from the flag-icons package before each build (scripts/copy-flags.mjs);
 # the main destinations' flags stay in the repository
 /public/flags/*.svg
+
+# files Claude passes to the browser (safe to delete)
+/.claude-upload/

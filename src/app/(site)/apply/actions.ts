@@ -167,7 +167,7 @@ export async function applyForUniversity(_: ApplyState, form: FormData): Promise
           isNew ? "Their portal account has been created and the university is on their application tracker." : "This email already had a portal account.",
           "It's in the enquiry inbox of the staff dashboard.",
         ].filter(Boolean),
-        button: { label: "Open enquiries", path: "/staff/enquiries" },
+        button: { label: "Open enquiries", path: "/edusphereuser/enquiries" },
       });
     }
   } catch (e) {

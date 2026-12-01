@@ -18,6 +18,10 @@ import { getLibrary, getSiteContent, whatsappHref } from "@/lib/content";
 import { formatDate, shortName } from "@/lib/format";
 import { EUROPE_COUNTRIES, europeCountry } from "@/lib/destinations";
 
+// Waits for the page's data on the server: its shell can't be prerendered for addresses
+// added after the build, and must be rebuilt whenever content is saved in the panel
+export const instant = false;
+
 export async function generateStaticParams() {
   const lib = await getLibrary();
   const ids = new Set([...lib.destinations.map((d) => d.id), ...EUROPE_COUNTRIES.map((c) => c.id)]);

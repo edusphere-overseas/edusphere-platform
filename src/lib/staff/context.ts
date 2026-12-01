@@ -41,7 +41,7 @@ const loadStaff = cache(async () => {
  * counsellors see the students assigned to them. The database access rules enforce this
  * on every query, so these pages only decide what to show.
  */
-export async function getStaff(path = "/staff") {
+export async function getStaff(path = "/edusphereuser") {
   const staff = await loadStaff();
   if (!staff) redirect(`/sign-in?next=${encodeURIComponent(path)}`);
   return staff;
