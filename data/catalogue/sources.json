@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T00:16:29.127Z",
+  "generatedAt": "2026-12-01T23:02:03.238Z",
   "sources": {
     "australia": {
       "ok": true,
@@ -72,22 +72,25 @@
     "web": {
       "ok": true,
       "canada": {
-        "courses": 2409,
-        "institutions": 104
+        "courses": 2346,
+        "institutions": 101,
+        "dropped": 61
       },
       "new-zealand": {
         "courses": 667,
-        "institutions": 15
+        "institutions": 15,
+        "dropped": 0
       },
       "europe": {
-        "courses": 7231,
-        "institutions": 487
+        "courses": 6592,
+        "institutions": 454,
+        "dropped": 297
       }
     }
   },
   "rates": {
     "ok": true,
-    "date": "2026-11-27"
+    "date": "2026-12-01"
   },
   "counts": {
     "australia": {
@@ -104,7 +107,7 @@
     },
     "canada": {
       "universities": 1099,
-      "courses": 2409
+      "courses": 2346
     },
     "new-zealand": {
       "universities": 23,
@@ -112,7 +115,7 @@
     },
     "europe": {
       "universities": 1930,
-      "courses": 7231
+      "courses": 6592
     }
   }
 }
