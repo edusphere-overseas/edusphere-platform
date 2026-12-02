@@ -85,7 +85,7 @@ jobs:
           msg="$(head -n 1 updates/APPLY)"
           rm -rf updates
           git config user.name "edusphere-overseas"
-          git config user.email "edusphereoverseas@gmail.com"
+          git config user.email "358515770+edusphere-overseas@users.noreply.github.com"
           git add -A
           git commit -m "${msg:-Apply update bundle}"
           git push
