@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CalendarClock, MapPin } from "lucide-react";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import type { PostCard as Post } from "@/lib/content";
 import { formatDate, formatDateTime } from "@/lib/format";
 
@@ -13,7 +13,7 @@ export function PostCard({ p, featured = false }: { p: Post; featured?: boolean 
     >
       {p.image && (
         <span className={`relative block aspect-[16/9] w-full shrink-0 overflow-hidden ${featured ? "lg:aspect-auto lg:w-1/2" : ""}`}>
-          <SanityImage photo={p.image} fill sizes={featured ? "(min-width: 1024px) 40vw, 100vw" : "(min-width: 1024px) 30vw, 100vw"} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          <CmsImage photo={p.image} fill sizes={featured ? "(min-width: 1024px) 40vw, 100vw" : "(min-width: 1024px) 30vw, 100vw"} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
         </span>
       )}
       <span className="flex flex-1 flex-col p-6">

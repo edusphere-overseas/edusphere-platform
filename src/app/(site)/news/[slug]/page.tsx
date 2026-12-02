@@ -6,7 +6,7 @@ import { ArrowLeft, CalendarClock, ExternalLink, MapPin } from "lucide-react";
 import { CtaBand } from "@/components/pages/CtaBand";
 import { PageHero } from "@/components/pages/PageHero";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import { getLibrary, getPost, getSiteContent } from "@/lib/content";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { site } from "@/config/site";
@@ -84,7 +84,7 @@ export default async function PostPage({ params }: PageProps<"/news/[slug]">) {
         <div className="mx-auto max-w-3xl px-5 sm:px-8">
           {p.image && (
             <div className="relative mb-10 aspect-[16/9] overflow-hidden rounded-3xl border border-white/10">
-              <SanityImage photo={p.image} fill priority sizes="(min-width: 768px) 720px, 100vw" className="object-cover" />
+              <CmsImage photo={p.image} fill priority sizes="(min-width: 768px) 720px, 100vw" className="object-cover" />
             </div>
           )}
           {p.body && p.body.length > 0 && (

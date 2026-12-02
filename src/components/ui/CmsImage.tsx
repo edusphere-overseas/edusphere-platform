@@ -1,8 +1,8 @@
 import NextImage from "next/image";
-import type { SanityPhoto } from "@/lib/content";
+import type { CmsPhoto } from "@/lib/content";
 
 type Props = {
-  photo: SanityPhoto;
+  photo: CmsPhoto;
   className?: string;
   sizes: string;
   fill?: boolean;
@@ -15,7 +15,7 @@ type Props = {
  * A photo from the content panel (served by this website under /media) or, until it has been
  * copied over, from the old content area's image CDN.
  */
-export function SanityImage({ photo, className, sizes, fill, width, height, priority }: Props) {
+export function CmsImage({ photo, className, sizes, fill, width, height, priority }: Props) {
   const url = photo.asset?.url;
   if (!url) return null;
   if (url.startsWith("/")) {
@@ -39,7 +39,7 @@ export function SanityImage({ photo, className, sizes, fill, width, height, prio
   return (
     <NextImage
       src={url}
-      loader={sanityLoader}
+      loader={mediaLoader}
       alt={photo.alt || ""}
       sizes={sizes}
       className={className}
@@ -52,6 +52,6 @@ export function SanityImage({ photo, className, sizes, fill, width, height, prio
   );
 }
 
-function sanityLoader({ src, width, quality }: { src: string; width: number; quality?: number }) {
+function mediaLoader({ src, width, quality }: { src: string; width: number; quality?: number }) {
   return `${src}?w=${width}&q=${quality ?? 75}&fit=max&auto=format`;
 }

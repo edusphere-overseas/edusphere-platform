@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ClipboardCheck,
-  DatabaseZap,
   GraduationCap,
   Inbox,
   LayoutDashboard,
@@ -37,7 +36,6 @@ export function panelMenu(isAdmin: boolean): { label: string; items: Item[] }[] 
         { href: "/eduspherepanel/eligibility", label: "Eligibility rules", icon: ClipboardCheck },
       ],
     },
-    ...(isAdmin ? [{ label: "Tools", items: [{ href: "/eduspherepanel/import", label: "Copy from old content area", icon: DatabaseZap }] }] : []),
   ];
 }
 

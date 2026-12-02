@@ -1,7 +1,7 @@
 /**
  * The content panel's content types: what can be edited, how each form looks, and the checks on save.
  * Safe in the browser (the forms use it) and on the server (saving checks every value against it).
- * Field names match the ones the website reads (and the old Sanity content area used), so the
+ * Field names match the ones the website reads (and the old content area used), so the
  * website's pages didn't need to change.
  */
 import { flagOptions, serviceIconOptions, timeZoneOptions, type Option } from "./options";

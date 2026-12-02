@@ -1,5 +1,5 @@
 import { Star } from "lucide-react";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import type { Review } from "@/lib/content";
 
 const WHO: Record<string, string> = { student: "Student", parent: "Parent", other: "" };
@@ -25,7 +25,7 @@ export function ReviewCard({ r, clamp = false }: { r: Review; clamp?: boolean })
       <figcaption className="mt-5 flex items-center gap-3">
         {r.photo ? (
           <span className="relative block h-11 w-11 shrink-0 overflow-hidden rounded-full ring-2 ring-white/15">
-            <SanityImage photo={r.photo} fill sizes="44px" className="object-cover" />
+            <CmsImage photo={r.photo} fill sizes="44px" className="object-cover" />
           </span>
         ) : (
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal/50 to-navy/60 font-bold text-white">{r.name.charAt(0)}</span>

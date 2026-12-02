@@ -10,7 +10,7 @@ import { FaqList, faqJsonLd } from "@/components/pages/FaqList";
 import { PageHero } from "@/components/pages/PageHero";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { Reveal } from "@/components/ui/Reveal";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import { UniversityCard } from "@/components/finder/Cards";
 import { bookingHref } from "@/lib/booking";
 import { applyHref, catalogueSummary, countryInfo, topUniversities } from "@/lib/catalogue";
@@ -93,7 +93,7 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
         aside={
           d.heroImage ? (
             <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] border border-white/10">
-              <SanityImage photo={d.heroImage} fill priority sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
+              <CmsImage photo={d.heroImage} fill priority sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" />
             </div>
           ) : undefined
         }

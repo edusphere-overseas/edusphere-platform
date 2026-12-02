@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ClipboardCheck, DatabaseZap, GraduationCap, Inbox, Plus } from "lucide-react";
+import { ArrowRight, ClipboardCheck, GraduationCap, Inbox, Plus } from "lucide-react";
 import { ICONS } from "@/components/panel/icons";
 import { Card, Notice } from "@/components/portal/ui";
 import { getEditor } from "@/lib/cms/editor";
@@ -38,17 +38,12 @@ export default async function PanelHome() {
       </div>
 
       {empty && (
-        <Notice tone="warn" title="The website still shows the content from the old content area">
-          {e.isAdmin ? (
-            <>
-              Copy it here once, then edit it in this panel.{" "}
-              <Link href="/eduspherepanel/import" className="font-semibold underline">
-                Copy from the old content area
-              </Link>
-            </>
-          ) : (
-            "Ask an admin to copy it here (Tools → Copy from old content area), then edit it in this panel."
-          )}
+        <Notice tone="warn" title="The website is showing its built-in starter content">
+          Add the{" "}
+          <Link href="/eduspherepanel/settings" className="font-semibold underline">
+            Website settings
+          </Link>{" "}
+          and press Save: from then on the website shows what you add here.
         </Notice>
       )}
 
@@ -104,7 +99,6 @@ export default async function PanelHome() {
           {[
             { href: "/eduspherepanel/catalogue", Icon: GraduationCap, title: "Universities and courses", text: `${uniEdits ?? 0} universities and ${courseEdits ?? 0} courses added or changed` },
             { href: "/eduspherepanel/eligibility", Icon: ClipboardCheck, title: "Eligibility rules", text: ruleEdits ? `${ruleEdits} changed from the defaults` : "Typical entry requirements by country and level" },
-            ...(e.isAdmin ? [{ href: "/eduspherepanel/import", Icon: DatabaseZap, title: "Copy from old content area", text: "One-time copy of the content and photos" }] : []),
           ].map(({ href, Icon, title, text }) => (
             <li key={href} className="relative flex items-start gap-3.5 rounded-2xl bg-white p-4 ring-1 ring-deep/6 transition hover:ring-teal/40">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal">

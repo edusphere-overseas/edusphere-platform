@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { LogoMark } from "@/components/brand/LogoMark";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import { whatsappHref } from "@/lib/links";
 import type { Banner } from "@/lib/content";
 
@@ -100,7 +100,7 @@ export function Banners({ banners, whatsapp }: { banners: Banner[]; whatsapp: st
                   {/* background */}
                   {b.image ? (
                     <div className="absolute inset-0 overflow-hidden">
-                      <SanityImage
+                      <CmsImage
                         photo={b.image}
                         fill
                         sizes="(min-width: 1280px) 1216px, 100vw"

@@ -1,5 +1,5 @@
 import { PlayCircle, Quote } from "lucide-react";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import type { Story } from "@/lib/content";
 
 /** A student's own words, published only with their written consent. */
@@ -11,7 +11,7 @@ export function StoryCard({ s }: { s: Story }) {
       <figcaption className="mt-6 flex items-center gap-3.5">
         {s.photo ? (
           <span className="relative block h-12 w-12 shrink-0 overflow-hidden rounded-full ring-2 ring-white/15">
-            <SanityImage photo={s.photo} fill sizes="48px" className="object-cover" />
+            <CmsImage photo={s.photo} fill sizes="48px" className="object-cover" />
           </span>
         ) : (
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal/50 to-navy/60 text-lg font-bold text-white">

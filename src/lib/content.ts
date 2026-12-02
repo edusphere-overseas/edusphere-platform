@@ -15,15 +15,13 @@ import {
   serviceDetails,
   slugify,
 } from "@/config/defaults";
-import { sanityQuery } from "@/sanity/fetch";
 import { cmsLibrary, cmsPost, cmsSite, type Review } from "@/lib/cms/store";
 import { defaultPortalServices, type PortalServiceSetting, type PortalServiceSettings } from "@/lib/portal/services";
 import { defaultIntro, introSettings, type IntroSettings } from "./intro";
-import { LIBRARY_QUERY, POST_QUERY, SITE_QUERY } from "@/sanity/queries";
 
 export type ContactPoint = { kind: "phone" | "whatsapp" | "email"; label: string; value: string; primary?: boolean };
 export type SocialLink = { platform: string; handle?: string; url: string };
-export type SanityPhoto = {
+export type CmsPhoto = {
   _type?: string;
   alt: string;
   caption?: string | null;
@@ -45,7 +43,7 @@ export type Office = {
   googlePlaceId?: string | null;
   hours: string[];
   contacts: ContactPoint[];
-  photos: SanityPhoto[];
+  photos: CmsPhoto[];
 };
 
 export type Banner = {
@@ -56,7 +54,7 @@ export type Banner = {
   flag?: string | null;
   ctaLabel?: string | null;
   ctaLink?: string | null;
-  image?: SanityPhoto | null;
+  image?: CmsPhoto | null;
 };
 
 export type OpenNowItem = {
@@ -112,7 +110,7 @@ export type Story = {
   flag?: string | null;
   quote: string;
   videoUrl?: string | null;
-  photo?: SanityPhoto | null;
+  photo?: CmsPhoto | null;
 };
 
 export type PostCard = {
@@ -125,7 +123,7 @@ export type PostCard = {
   eventPlace?: string | null;
   summary: string;
   upcoming?: boolean | null;
-  image?: SanityPhoto | null;
+  image?: CmsPhoto | null;
 };
 
 export type Service = { title: string; slug: string; description: string; icon?: string | null };
@@ -154,7 +152,7 @@ export type SiteContent = {
   services: Service[];
   openNow: OpenNowItem[];
   onshore: { _id: string; title: string; provider?: string | null; location?: string | null; summary?: string | null; intakes?: string | null }[];
-  team: { _id: string; name: string; role: string; bio?: string | null; languages?: string[] | null; office?: string | null; photo?: SanityPhoto | null }[];
+  team: { _id: string; name: string; role: string; bio?: string | null; languages?: string[] | null; office?: string | null; photo?: CmsPhoto | null }[];
   stories: Story[];
   /** reviews added in the content panel, for the home page */
   reviews: Review[];
@@ -182,8 +180,8 @@ const defaultSections: Sections = {
 };
 
 const digits = (v: string) => v.replace(/\D/g, "");
-const hasPhoto = <T extends { photo?: SanityPhoto | null }>(x: T) => ({ ...x, photo: x.photo?.asset?.url ? x.photo : null });
-const hasImage = <T extends { image?: SanityPhoto | null }>(x: T) => ({ ...x, image: x.image?.asset?.url ? x.image : null });
+const hasPhoto = <T extends { photo?: CmsPhoto | null }>(x: T) => ({ ...x, photo: x.photo?.asset?.url ? x.photo : null });
+const hasImage = <T extends { image?: CmsPhoto | null }>(x: T) => ({ ...x, image: x.image?.asset?.url ? x.image : null });
 
 /** Built-in content used until the Content area has been set up. */
 function defaults(): SiteContent {
@@ -276,7 +274,7 @@ type QueryResult = {
     mapQuery?: string | null;
     hours?: string[] | null;
     contacts?: ContactPoint[] | null;
-    photos?: SanityPhoto[] | null;
+    photos?: CmsPhoto[] | null;
   })[];
   ticker: SiteContent["ticker"];
   tickerPosts?: { kind?: string | null; title: string; slug: string }[] | null;
@@ -293,12 +291,11 @@ type QueryResult = {
 };
 
 /**
- * All site content. Comes from the content panel (/eduspherepanel) once its Website settings exist;
- * before the old content area's content was copied there, from the old content area (Sanity);
- * and without either, the built-in defaults keep the site complete.
+ * All site content, from the content panel (/eduspherepanel). Until its Website settings exist,
+ * the built-in defaults keep the site complete.
  */
 export async function getSiteContent(): Promise<SiteContent> {
-  const data = ((await cmsSite()) as QueryResult | null) ?? (await sanityQuery<QueryResult>(SITE_QUERY));
+  const data = (await cmsSite()) as QueryResult | null;
   if (!data?.settings) return defaults();
 
   const fallback = defaults();
@@ -366,7 +363,7 @@ export type Destination = DestinationCard & {
   officialLinks: { label: string; url: string }[];
   lastChecked?: string | null;
   faqs: { question: string; answer: string }[];
-  heroImage?: SanityPhoto | null;
+  heroImage?: CmsPhoto | null;
 };
 
 export type ServiceFull = Service & { steps: string[]; included: string[] };
@@ -425,9 +422,7 @@ function fullService(sv: Partial<ServiceFull> & { title: string; description: st
 }
 
 export async function getLibrary(): Promise<Library> {
-  const data =
-    ((await cmsLibrary()) as (Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }) | null) ??
-    (await sanityQuery<Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }>(LIBRARY_QUERY));
+  const data = (await cmsLibrary()) as (Partial<Library> & { destinations?: (Partial<Destination> & DestinationCard)[] }) | null;
   const site = await getSiteContent();
   const destinations = data?.destinations?.length
     ? data.destinations.filter((d) => d.id).map(fullDestination)
@@ -448,8 +443,7 @@ export async function getLibrary(): Promise<Library> {
 export type Post = PostCard & { body?: PortableTextBlock[] | string | null; sourceLink?: string | null };
 
 export async function getPost(slug: string): Promise<Post | null> {
-  const fromPanel = await cmsPost(slug);
-  const p = fromPanel !== undefined ? (fromPanel as Post | null) : await sanityQuery<Post | null>(POST_QUERY, { slug });
+  const p = ((await cmsPost(slug)) ?? null) as Post | null;
   return p ? hasImage(p) : null;
 }
 

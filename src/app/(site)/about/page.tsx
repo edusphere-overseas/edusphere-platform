@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { Reveal } from "@/components/ui/Reveal";
-import { SanityImage } from "@/components/ui/SanityImage";
+import { CmsImage } from "@/components/ui/CmsImage";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getSiteContent } from "@/lib/content";
 
@@ -62,7 +62,7 @@ export default async function AboutPage() {
                 <Reveal key={m._id} delay={(i % 4) * 0.06} className="group">
                   <div className="relative aspect-[4/5] overflow-hidden rounded-3xl border border-white/10 bg-panel">
                     {m.photo ? (
-                      <SanityImage
+                      <CmsImage
                         photo={m.photo}
                         fill
                         sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
@@ -106,7 +106,7 @@ export default async function AboutPage() {
                   className={`relative overflow-hidden rounded-3xl border border-white/10 ${i === 0 ? "col-span-2 row-span-2" : ""}`}
                 >
                   <figure className="h-full">
-                    <SanityImage photo={p} fill sizes={i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw"} className="object-cover" />
+                    <CmsImage photo={p} fill sizes={i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw"} className="object-cover" />
                     {p.caption && (
                       <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-sm text-white">
                         {p.caption}
