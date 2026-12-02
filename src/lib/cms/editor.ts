@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { passedTwoStep, twoStepPath } from "@/lib/auth/two-step";
 import { createClient } from "@/lib/supabase/server";
 
 export const PANEL = "/eduspherepanel";
@@ -14,13 +15,25 @@ const load = cache(async () => {
   const { data: profile } = await supabase.from("profiles").select("id, full_name, email, role").eq("id", userId).single();
   if (!profile) return null;
   const role = profile.role ?? "";
-  return { supabase, userId, profile, role, allowed: role === "admin" || role === "editor", isAdmin: role === "admin" };
+  // Staff confirm each sign-in with their authenticator app; until then they have no panel access
+  const twoStep = passedTwoStep(claims?.claims);
+  const staffRole = role === "admin" || role === "editor" || role === "counsellor";
+  return {
+    supabase,
+    userId,
+    profile,
+    role,
+    needsTwoStep: staffRole && !twoStep,
+    allowed: (role === "admin" || role === "editor") && twoStep,
+    isAdmin: role === "admin" && twoStep,
+  };
 });
 
 /** The signed-in person on a panel page (signed-out visitors go to the sign-in page) */
 export async function getEditor(path = PANEL) {
   const e = await load();
   if (!e) redirect(`/sign-in?next=${encodeURIComponent(path)}`);
+  if (e.needsTwoStep) redirect(twoStepPath(path));
   return e;
 }
 

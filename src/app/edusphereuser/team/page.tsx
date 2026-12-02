@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { ShieldCheck, UserPlus } from "lucide-react";
 import { Card, input, Notice, PageTitle, Pill } from "@/components/portal/ui";
 import { ActionForm, Submit } from "@/components/staff/ActionForm";
-import { setRole } from "../_actions";
+import { resetTwoStep, setRole } from "../_actions";
 import { FINAL_STATUSES } from "@/lib/portal/services";
 import { displayName, getStaff, loadTeam, ROLE_LABEL } from "@/lib/staff/context";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -38,6 +39,17 @@ export default async function TeamPage() {
   ]);
   const count = (rows: { [k: string]: string | null }[] | null, key: string, id: string) => (rows ?? []).filter((r) => r[key] === id).length;
 
+  // Who has set up two-step sign-in (an authenticator app). Admins only; the team is small.
+  const admin = createAdminClient();
+  const twoStep = new Map(
+    await Promise.all(
+      team.map(async (t) => {
+        const { data } = await admin.auth.admin.mfa.listFactors({ userId: t.id });
+        return [t.id, (data?.factors ?? []).some((f) => f.status === "verified")] as const;
+      }),
+    ),
+  );
+
   return (
     <>
       <PageTitle title="Team" intro="Who can open student records. Everyone signs in at the same portal sign-in page; staff land on this dashboard." />
@@ -61,6 +73,20 @@ export default async function TeamPage() {
                         {plural(count(students.data, "counsellor_id", t.id), "student")} · {plural(count(requests.data, "assigned_to", t.id), "open request")} ·{" "}
                         {plural(count(leads.data, "assigned_to", t.id), "open enquiry", "open enquiries")}
                       </p>
+                    )}
+                    <p className="mt-0.5 text-xs text-slate">
+                      Two-step sign-in: {twoStep.get(t.id) ? <span className="font-semibold text-[#1f7a4d]">set up</span> : "not set up yet (they'll be asked at their next sign-in)"}
+                    </p>
+                    {!me && (
+                      // Stays on the page after a reset, so its confirmation can be read
+                      <ActionForm action={resetTwoStep} className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <input type="hidden" name="id" value={t.id} />
+                        {twoStep.get(t.id) && (
+                          <Submit className="text-xs font-semibold text-slate underline underline-offset-4 hover:text-deep" pending="Resetting…">
+                            Lost their phone? Reset two-step sign-in
+                          </Submit>
+                        )}
+                      </ActionForm>
                     )}
                   </div>
                   {!me && (
@@ -134,6 +160,9 @@ export default async function TeamPage() {
               ))}
             </dl>
             <p className="mt-4 text-xs leading-relaxed text-slate">
+              Everyone on the team confirms each sign-in with a 6-digit code from an authenticator app on their phone. If someone loses their phone, reset their two-step sign-in here and they set it up again.
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-slate">
               Removing someone&apos;s access hands their students, enquiries and requests back to the admins to reassign. Every view, download and change is kept in each student&apos;s activity log.
             </p>
           </Card>

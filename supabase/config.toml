@@ -81,8 +81,8 @@ refresh_token_reuse_interval = 10
 enable_signup = true
 enable_anonymous_sign_ins = false
 enable_manual_linking = false
-minimum_password_length = 8
-password_requirements = ""
+minimum_password_length = 10
+password_requirements = "letters_digits"
 
 [auth.rate_limit]
 email_sent = 100
@@ -134,8 +134,9 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 max_enrolled_factors = 10
 
 [auth.mfa.totp]
-enroll_enabled = false
-verify_enabled = false
+# Staff confirm each sign-in with an authenticator app
+enroll_enabled = true
+verify_enabled = true
 
 [auth.mfa.phone]
 enroll_enabled = false

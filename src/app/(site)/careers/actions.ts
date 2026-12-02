@@ -4,6 +4,8 @@ import { looksLike, newCvKey, putObject, storageConfigured } from "@/lib/cms/med
 import { cmsVacancies } from "@/lib/cms/store";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { LIMITS, TOO_MANY, withinLimit } from "@/lib/security/rate-limit";
+import { SPAM_CHECK_FAILED, turnstileOk } from "@/lib/security/turnstile";
 import { portalConfigured } from "@/lib/supabase/env";
 
 export type ApplyState = { ok?: boolean; error?: string; fields?: Record<string, string>; values?: Record<string, string> } | null;
@@ -57,6 +59,8 @@ export async function applyForJob(_: ApplyState, form: FormData): Promise<ApplyS
   else if (file.size > MAX_CV_BYTES) fields.cv = "Your CV must be under 4 MB";
   if (form.get("consent") !== "on") fields.consent = "Please tick the box to send your application";
   if (Object.keys(fields).length) return { error: "Please check the highlighted fields.", fields, values };
+  if (!(await turnstileOk(form))) return { error: SPAM_CHECK_FAILED, values };
+  if (!(await withinLimit(LIMITS.careers))) return { error: TOO_MANY, values };
 
   if (!portalConfigured || !(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) || !storageConfigured())
     return { error: "Applications can't be received right now. Please email us your CV instead.", values };

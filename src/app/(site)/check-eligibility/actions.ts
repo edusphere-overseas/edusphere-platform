@@ -8,6 +8,8 @@ import { europeCountry } from "@/lib/destinations";
 import { isIntake } from "@/lib/intakes";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { LIMITS, TOO_MANY, withinLimit } from "@/lib/security/rate-limit";
+import { SPAM_CHECK_FAILED, turnstileOk } from "@/lib/security/turnstile";
 import { portalConfigured } from "@/lib/supabase/env";
 
 /**
@@ -61,6 +63,8 @@ export async function checkEligibility(_: EligibilityState, form: FormData): Pro
   if (!/^[0-9+()\-\s]{7,30}$/.test(phone)) return { error: "Please enter your mobile number.", field: "phone" };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: "Please enter a valid email address.", field: "email" };
   if (form.get("consent") !== "on") return { error: "Please tick the consent box to see your result.", field: "consent" };
+  if (!(await turnstileOk(form))) return { error: SPAM_CHECK_FAILED };
+  if (!(await withinLimit(LIMITS.eligibility))) return { error: TOO_MANY };
 
   const uni = ref ? await getUniversity(ref) : null;
   const universityName = uni && uni.country === country ? uni.name : typed;

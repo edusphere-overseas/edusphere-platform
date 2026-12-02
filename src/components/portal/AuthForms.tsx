@@ -188,7 +188,17 @@ function PasswordInput({ name, autoComplete, id }: { name: string; autoComplete:
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <input id={id} name={name} type={show ? "text" : "password"} required minLength={8} autoComplete={autoComplete} className={`${input} pr-12`} />
+      {/* New passwords: 10 to 72 characters. Signing in accepts older, shorter passwords. */}
+      <input
+        id={id}
+        name={name}
+        type={show ? "text" : "password"}
+        required
+        minLength={autoComplete === "new-password" ? 10 : undefined}
+        maxLength={autoComplete === "new-password" ? 72 : undefined}
+        autoComplete={autoComplete}
+        className={`${input} pr-12`}
+      />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
@@ -376,7 +386,7 @@ export function SignUpForm({ next, initialRole }: { next?: string; initialRole?:
         <div className={label}>
           <label htmlFor="signup-password">Password</label>
           <PasswordInput id="signup-password" name="password" autoComplete="new-password" />
-          <span className={hint}>At least 8 characters, with letters and numbers.</span>
+          <span className={hint}>At least 10 characters, with letters and numbers.</span>
         </div>
         <label className="flex items-start gap-3 text-sm leading-relaxed text-slate">
           <input name="consent" type="checkbox" required className="mt-0.5 h-5 w-5 shrink-0 accent-teal" />
@@ -452,7 +462,7 @@ export function NewPasswordForm({ welcome }: { welcome?: "invite" | "apply" }) {
         <div className={label}>
           <label htmlFor="new-password">New password</label>
           <PasswordInput id="new-password" name="password" autoComplete="new-password" />
-          <span className={hint}>At least 8 characters, with letters and numbers.</span>
+          <span className={hint}>At least 10 characters, with letters and numbers.</span>
         </div>
         <div className={label}>
           <label htmlFor="confirm-password">Type it again</label>

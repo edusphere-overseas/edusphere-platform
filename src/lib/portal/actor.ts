@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { passedTwoStep } from "@/lib/auth/two-step";
 import { createClient } from "@/lib/supabase/server";
 
 /** The signed-in person, for server actions. Null when signed out. */
@@ -10,8 +11,10 @@ export async function getActor() {
   if (!uid) return null;
   const { data: profile } = await supabase.from("profiles").select("id, role, full_name, email, onboarded_at").eq("id", uid).single();
   if (!profile) return null;
-  const staff = profile.role === "admin" || profile.role === "counsellor";
-  return { supabase, uid, profile, staff, name: profile.full_name || profile.email };
+  // Staff powers only after the second sign-in step (authenticator app); the database checks this too
+  const twoStep = passedTwoStep(data?.claims);
+  const staff = (profile.role === "admin" || profile.role === "counsellor") && twoStep;
+  return { supabase, uid, profile, staff, twoStep, name: profile.full_name || profile.email };
 }
 
 /** Who to email about a student: the student, approved parents and their counsellor. */

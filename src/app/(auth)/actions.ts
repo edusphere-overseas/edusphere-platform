@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CONSENT_VERSION } from "@/lib/portal/consent";
 import { safeNext } from "@/lib/portal/urls";
+import { LIMITS, TOO_MANY, TOO_MANY_FOR_ACCOUNT, withinLimit } from "@/lib/security/rate-limit";
 import { siteOrigin } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,10 +20,15 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length <= 254;
 const captcha = (f: FormData) => str(f, "cf-turnstile-response") || undefined;
 
+/** Passwords: at least 10 characters, with letters and numbers (Supabase checks the same). */
+const PASSWORD_RULE = "Use at least 10 characters for your password, with letters and numbers.";
+const passwordOk = (p: string) => p.length >= 10 && p.length <= 72 && /[A-Za-z]/.test(p) && /\d/.test(p);
+const STAFF_ROLES = ["admin", "counsellor", "editor"];
+
 function friendly(message: string) {
   if (/captcha/i.test(message)) return "The spam check didn't finish. Please wait a moment and try again.";
   if (/rate limit|too many/i.test(message)) return "Too many attempts. Please wait a few minutes and try again.";
-  if (/weak|pwned|password should/i.test(message)) return "Please choose a stronger password (at least 8 characters, mixing letters and numbers).";
+  if (/weak|pwned|password should/i.test(message)) return "Please choose a stronger password (at least 10 characters, mixing letters and numbers).";
   return "Something went wrong. Please try again.";
 }
 
@@ -31,6 +37,9 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   const password = String(form.get("password") ?? "");
   const values = { email };
   if (!emailOk(email) || !password) return { error: "Enter your email and password.", values };
+  // Password guessing: limited per connection and per account
+  if (!(await withinLimit(LIMITS.signIn))) return { error: TOO_MANY, values };
+  if (!(await withinLimit(LIMITS.signInEmail, email))) return { error: TOO_MANY_FOR_ACCOUNT, values };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captcha(form) } });
@@ -42,11 +51,12 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     return { error: friendly(error.message), values };
   }
   const next = str(form, "next");
-  if (!next || safeNext(next) === "/portal") {
-    // Staff go straight to their own area rather than through the student portal
-    const { data: me } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
-    if (me?.role === "admin" || me?.role === "counsellor") redirect("/edusphereuser");
-    if (me?.role === "editor") redirect("/eduspherepanel");
+  const { data: me } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
+  if (me?.role && STAFF_ROLES.includes(me.role)) {
+    // Staff go to their own area, after the second sign-in step (authenticator app)
+    const home = me.role === "editor" ? "/eduspherepanel" : "/edusphereuser";
+    const target = next && safeNext(next) !== "/portal" ? safeNext(next) : home;
+    redirect(`/two-step?next=${encodeURIComponent(target)}`);
   }
   redirect(safeNext(next));
 }
@@ -70,10 +80,9 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
       return { error: "Please enter your date of birth.", values };
     }
   }
-  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-    return { error: "Use at least 8 characters for your password, with letters and numbers.", values };
-  }
+  if (!passwordOk(password)) return { error: PASSWORD_RULE, values };
   if (form.get("consent") !== "on") return { error: "Please tick the consent box to create your account.", values };
+  if (!(await withinLimit(LIMITS.signUp))) return { error: TOO_MANY, values };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp({
@@ -102,6 +111,7 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
 export async function resendVerification(_: FormState, form: FormData): Promise<FormState> {
   const email = str(form, "email").toLowerCase();
   if (!emailOk(email)) return { error: "Please enter a valid email address." };
+  if (!(await withinLimit(LIMITS.authEmail))) return { error: TOO_MANY };
   const supabase = await createClient();
   const { error } = await supabase.auth.resend({
     type: "signup",
@@ -135,6 +145,7 @@ export async function signInWithGoogle(form: FormData) {
 export async function requestPasswordReset(_: FormState, form: FormData): Promise<FormState> {
   const email = str(form, "email").toLowerCase();
   if (!emailOk(email)) return { error: "Please enter a valid email address.", values: { email } };
+  if (!(await withinLimit(LIMITS.authEmail))) return { error: TOO_MANY, values: { email } };
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${siteOrigin()}/auth/confirm`,
@@ -146,9 +157,7 @@ export async function requestPasswordReset(_: FormState, form: FormData): Promis
 
 export async function setNewPassword(_: FormState, form: FormData): Promise<FormState> {
   const password = String(form.get("password") ?? "");
-  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-    return { error: "Use at least 8 characters, with letters and numbers." };
-  }
+  if (!passwordOk(password)) return { error: PASSWORD_RULE };
   if (password !== String(form.get("confirm") ?? "")) return { error: "The two passwords don't match." };
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
@@ -201,11 +210,19 @@ export async function signInWithGoogleToken(input: { token: string; nonce: strin
   const token = typeof input?.token === "string" ? input.token : "";
   const nonce = typeof input?.nonce === "string" ? input.nonce : "";
   if (!token || token.length > 8192 || !nonce || nonce.length > 200) return { error: "Google sign-in didn't finish. Please try again." };
+  if (!(await withinLimit(LIMITS.google))) return { error: TOO_MANY };
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token, nonce });
+  const { data, error } = await supabase.auth.signInWithIdToken({ provider: "google", token, nonce });
   if (error) {
     console.error("[auth] Google ID token sign-in failed:", error.code, error.message);
     return { error: "Google sign-in didn't finish. Please try again." };
+  }
+  // Staff (existing accounts with a staff role) continue to the second sign-in step
+  const { data: me } = data.user ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle() : { data: null };
+  if (me?.role && STAFF_ROLES.includes(me.role)) {
+    const home = me.role === "editor" ? "/eduspherepanel" : "/edusphereuser";
+    const next = safeNext(input.next);
+    return { to: `/two-step?next=${encodeURIComponent(next !== "/portal" ? next : home)}` };
   }
   const role = input.role;
   return { to: role === "student" || role === "parent" ? `/welcome?role=${role}` : safeNext(input.next) };

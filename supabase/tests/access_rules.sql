@@ -7,10 +7,10 @@ set client_min_messages = notice;
 drop schema if exists tests cascade;
 delete from auth.users where email like 'test-%@example.test';
 create schema tests;
-grant usage on schema tests to authenticated, anon;
+grant usage on schema tests to authenticated, anon, service_role;
 
 create table tests.ids (name text primary key, id uuid not null);
-grant select on tests.ids to authenticated, anon;
+grant select on tests.ids to authenticated, anon, service_role;
 
 create function tests.id(n text) returns uuid language sql stable as $$ select id from tests.ids where name = n $$;
 -- the student's link code, read as the test runner (as if the student had shared it)
@@ -18,9 +18,17 @@ create function tests.code(n text) returns text language sql stable security def
   select link_code from public.student_profiles where user_id = (select id from tests.ids where name = n) $$;
 
 -- Act as a signed-in person for the rest of the transaction
+-- Signed in, past the second sign-in step (staff need it since 2 Dec 2026)
 create function tests.act_as(n text) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', tests.id(n), 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tests.id(n), 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+-- Signed in with a password only (no second step yet)
+create function tests.act_as_aal1(n text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', tests.id(n), 'role', 'authenticated', 'aal', 'aal1')::text, true);
   perform set_config('role', 'authenticated', true);
 end $$;
 
@@ -48,7 +56,7 @@ begin
   return n;
 end $$;
 
-grant execute on all functions in schema tests to authenticated, anon;
+grant execute on all functions in schema tests to authenticated, anon, service_role;
 
 -- ---------------------------------------------------------------
 -- Test accounts (created as auth users, so the sign-up trigger runs)
@@ -253,7 +261,7 @@ select tests.ok((select reviewed_by from public.documents where id = '11111111-1
 update public.documents set status = 'approved' where id = '22222222-2222-2222-2222-222222222222';
 reset role;
 select tests.ok((select status from public.documents where id = '22222222-2222-2222-2222-222222222222') = 'under_review', 'counsellor cannot review another counsellor''s student');
-select tests.ok((select count(*) from public.activity_log where action = 'document_reupload') = 1, 'review is written to the activity log');
+select tests.ok((select count(*) from public.activity_log where action = 'document_reupload' and entity_id = '11111111-1111-1111-1111-111111111111') = 1, 'review is written to the activity log');
 select tests.act_as('c1');
 update public.student_profiles set counsellor_id = tests.id('c1') where user_id = tests.id('s2');
 reset role;
@@ -264,7 +272,7 @@ update public.applications set stage = 'deposit' where student_id = tests.id('s1
 select tests.ok(tests.count_rows('select * from public.application_events where stage = ''deposit''') = 1, 'stage change is kept in the history');
 reset role;
 select tests.act_as('admin');
-select tests.ok(tests.count_rows('select * from public.documents') = 2, 'admin sees every student''s documents');
+select tests.ok(tests.count_rows('select * from public.documents where student_id in (tests.id(''s1''), tests.id(''s2''))') = 2, 'admin sees every student''s documents');
 select tests.ok(tests.count_rows('select * from public.leads') >= 3, 'admin sees every lead');
 reset role;
 select tests.act_as('editor');
@@ -283,6 +291,52 @@ begin;
 select tests.act_as('google');
 select tests.fails($$select public.complete_onboarding('admin', 'x', null, null, 'v')$$, 'cannot choose a staff role');
 select tests.fails($$select public.complete_onboarding('student', 'x', null, null, 'v')$$, 'students must give a date of birth');
+rollback;
+
+\echo '--- staff need the second sign-in step'
+begin;
+select tests.act_as_aal1('admin');
+select tests.ok(tests.count_rows($$select 1 from public.profiles where id <> tests.id('admin')$$) = 0, 'admin with a password only sees no other people');
+select tests.ok(tests.count_rows($$select 1 from public.student_profiles$$) = 0, 'admin with a password only sees no students');
+select tests.ok(tests.count_rows($$select 1 from public.leads$$) = 0, 'admin with a password only sees no enquiries');
+select tests.ok(tests.count_rows($$select 1 from public.documents$$) = 0, 'admin with a password only sees no documents');
+select tests.ok((select private.is_admin()) is false, 'admin with a password only is not treated as admin');
+select tests.act_as_aal1('c1');
+select tests.ok(tests.count_rows($$select 1 from public.student_profiles where user_id <> tests.id('c1')$$) = 0, 'counsellor with a password only sees no students');
+select tests.act_as_aal1('editor');
+select tests.fails($$insert into public.content_items (type, data) values ('faq', '{"question":"x","answer":"y"}')$$, 'editor with a password only cannot add content');
+select tests.act_as('editor');
+insert into public.content_items (type, data) values ('faq', '{"question":"Two-step editor","answer":"y"}');
+select tests.ok(tests.count_rows($$select 1 from public.content_items where data->>'question' = 'Two-step editor'$$) = 1, 'editor after the second step can add content');
+select tests.act_as('admin');
+select tests.ok(tests.count_rows($$select 1 from public.profiles where id <> tests.id('admin')$$) > 0, 'admin after the second step sees people again');
+select tests.act_as_aal1('s1');
+select tests.ok(tests.count_rows($$select 1 from public.student_profiles where user_id = tests.id('s1')$$) = 1, 'students are unchanged (no second step needed)');
+rollback;
+
+\echo '--- website content, job applications and the rate-limit counter'
+begin;
+insert into public.content_items (type, data) values
+  ('faq', '{"question":"Hidden draft","answer":"x","show":false}'),
+  ('faq', '{"question":"Shown answer","answer":"y","show":true}');
+set local role anon;
+select tests.ok((select count(*) from public.content_items where data->>'question' = 'Hidden draft') = 0, 'visitors cannot read switched-off content');
+select tests.ok((select count(*) from public.content_items where data->>'question' = 'Shown answer') = 1, 'visitors read switched-on content');
+select tests.fails($$select 1 from public.job_applications$$, 'visitors cannot read job applications');
+select tests.fails($$insert into public.content_items (type, data) values ('faq', '{}')$$, 'visitors cannot add content');
+select tests.fails($$select public.rate_limit_hit('t', 'k', 1, 60)$$, 'visitors cannot use the rate-limit counter');
+reset role;
+select tests.act_as('s1');
+select tests.ok((select count(*) from public.content_items where data->>'question' = 'Hidden draft') = 0, 'students cannot read switched-off content');
+select tests.ok(tests.count_rows($$select 1 from public.job_applications$$) = 0, 'students see no job applications');
+select tests.fails($$select public.rate_limit_hit('t', 'k', 1, 60)$$, 'students cannot use the rate-limit counter');
+reset role;
+select set_config('request.jwt.claims', '', true);
+set local role service_role;
+select tests.ok(public.rate_limit_hit('test-bucket', 'key-1', 2, 60) and public.rate_limit_hit('test-bucket', 'key-1', 2, 60), 'rate limit allows the first two attempts');
+select tests.ok(public.rate_limit_hit('test-bucket', 'key-1', 2, 60) is false, 'rate limit refuses the third attempt in the window');
+select tests.ok(public.rate_limit_hit('test-bucket', 'key-2', 2, 60), 'other keys are counted separately');
+reset role;
 rollback;
 
 \echo '--- clean up'

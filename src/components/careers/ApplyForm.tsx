@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { CheckCircle2, Loader2, Paperclip } from "lucide-react";
 import { applyForJob, type ApplyState } from "@/app/(site)/careers/actions";
+import { Turnstile } from "@/components/portal/FormBits";
 import { btnPrimary, hint, input, label } from "@/components/portal/ui";
 
 const err = "text-xs font-semibold text-[#b42318]";
@@ -99,6 +100,7 @@ export function ApplyForm({ vacancy, title }: { vacancy: string; title: string }
         </span>
       </label>
       {f.consent && <span className={err}>{f.consent}</span>}
+      <Turnstile resetKey={state} />
       {state?.error && (
         <p role="alert" className="rounded-xl bg-[#fdecec] px-4 py-3 text-sm font-semibold text-[#b42318]">
           {state.error}

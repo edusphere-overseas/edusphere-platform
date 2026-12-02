@@ -299,3 +299,35 @@ export async function setRole(_: ActionState, form: FormData): Promise<ActionSta
   const name = target.full_name || target.email;
   return { ok: newRole ? `${name} is now ${newRole === "admin" ? "an admin" : newRole === "editor" ? "a content editor" : "a counsellor"}.` : `${name} no longer has staff access.` };
 }
+
+/**
+ * Admins only: a team member lost their phone or changed authenticator app. Removes their
+ * authenticator so they set it up again at their next sign-in (this also signs them out everywhere).
+ */
+export async function resetTwoStep(_: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await staffActor();
+  if (!actor || actor.profile.role !== "admin") return { error: "Only an admin can reset two-step sign-in." };
+  const id = str(form, "id", 40);
+  if (!uuid.test(id)) return { error: RETRY };
+  if (id === actor.uid) return { error: "You can't reset your own two-step sign-in. Ask another admin." };
+  const admin = createAdminClient();
+  const { data: target } = await admin.from("profiles").select("id, role, full_name, email").eq("id", id).maybeSingle();
+  if (!target || !["admin", "counsellor", "editor"].includes(target.role ?? "")) return { error: "That person isn't on the team." };
+  const { data, error } = await admin.auth.admin.mfa.listFactors({ userId: id });
+  if (error) {
+    console.error("[staff] two-step reset failed:", error.code, error.message);
+    return { error: RETRY };
+  }
+  const factors = data?.factors ?? [];
+  for (const f of factors) {
+    const { error: delError } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: id });
+    if (delError) {
+      console.error("[staff] two-step reset failed:", delError.code, delError.message);
+      return { error: RETRY };
+    }
+  }
+  await logActivity(actor.uid, null, "two_step_reset", "profile", id, { email: target.email, removed: factors.length });
+  refresh();
+  const name = target.full_name || target.email;
+  return { ok: factors.length ? `Done. ${name} will set up their authenticator app again at their next sign-in.` : `${name} hasn't set up two-step sign-in yet, so there was nothing to reset.` };
+}

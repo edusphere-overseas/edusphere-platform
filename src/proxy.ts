@@ -25,12 +25,23 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const signedIn = Boolean(data?.claims?.sub);
+  const twoStepDone = data?.claims?.aal === "aal2";
   const { pathname, search } = request.nextUrl;
 
   const isPrivate = ["/portal", "/edusphereuser", "/eduspherepanel"].some((p) => pathname === p || pathname.startsWith(p + "/")) || pathname === "/welcome";
   if (!signedIn && isPrivate) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
+    url.search = "";
+    url.searchParams.set("next", pathname + search);
+    return redirectWith(response, url);
+  }
+  // The staff area and content panel need the second sign-in step (authenticator app) first.
+  // The pages, their actions and the database rules check it again.
+  const isStaffArea = ["/edusphereuser", "/eduspherepanel"].some((p) => pathname === p || pathname.startsWith(p + "/"));
+  if (signedIn && isStaffArea && !twoStepDone) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/two-step";
     url.search = "";
     url.searchParams.set("next", pathname + search);
     return redirectWith(response, url);
@@ -53,5 +64,5 @@ function redirectWith(response: NextResponse, url: URL) {
 }
 
 export const config = {
-  matcher: ["/portal/:path*", "/edusphereuser/:path*", "/eduspherepanel/:path*", "/welcome", "/sign-in", "/sign-up", "/reset-password", "/auth/:path*"],
+  matcher: ["/portal/:path*", "/edusphereuser/:path*", "/eduspherepanel/:path*", "/welcome", "/sign-in", "/sign-up", "/reset-password", "/two-step", "/auth/:path*"],
 };

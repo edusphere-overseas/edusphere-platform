@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { describeChoice, describeEducation, educationForProfile, readEducation, readUniversityChoice } from "@/lib/apply";
 import { CONSENT_VERSION } from "@/lib/portal/consent";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
+import { LIMITS, TOO_MANY, withinLimit } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { portalConfigured, siteOrigin } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -65,6 +66,7 @@ export async function applyForUniversity(_: ApplyState, form: FormData): Promise
   if (!/^[0-9+()\-\s]{7,30}$/.test(values.phone)) return { error: "Please enter your mobile number.", field: "phone", values };
   if (form.get("consent") !== "on") return { error: "Please tick the consent box to send your application.", field: "consent", values };
   if (!portalConfigured || !(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) return { error: "Applications are switched off right now. Please message us on WhatsApp.", values };
+  if (!(await withinLimit(LIMITS.apply))) return { error: TOO_MANY, values };
 
   const c = choice.value;
   const admin = createAdminClient();

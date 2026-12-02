@@ -5,6 +5,7 @@ import { getSiteContent } from "@/lib/content";
 import { CONSENT_VERSION } from "@/lib/portal/consent";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
 import { serviceByKey, validateServiceForm } from "@/lib/portal/services";
+import { LIMITS, TOO_MANY, withinLimit } from "@/lib/security/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { portalConfigured, siteOrigin } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -66,6 +67,7 @@ export async function requestFromWebsite(_: RequestState, form: FormData): Promi
   const setting = portalServices[def.settingsKey];
   if (setting.price && form.get("accept_price") !== "on") return { error: "Please confirm you've seen the price.", values };
   if (!portalConfigured || !(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) return { error: "Requests are switched off right now. Please message us on WhatsApp.", values };
+  if (!(await withinLimit(LIMITS.request))) return { error: TOO_MANY, values };
 
   const admin = createAdminClient();
   // Flood guard: at most 3 requests from the same email or phone in 10 minutes

@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { passedTwoStep, twoStepPath } from "@/lib/auth/two-step";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/database.types";
 
@@ -25,13 +26,17 @@ const loadStaff = cache(async () => {
   const { data: profile } = await supabase.from("profiles").select("id, full_name, email, phone, role").eq("id", userId).single();
   if (!profile) return null;
   const role = profile.role ?? "";
+  const staffRole = role === "admin" || role === "counsellor";
+  // Staff confirm each sign-in with their authenticator app; until then they have no staff access
+  const twoStep = passedTwoStep(claims?.claims);
   return {
     supabase,
     userId,
     profile,
     role,
-    allowed: role === "admin" || role === "counsellor",
-    isAdmin: role === "admin",
+    needsTwoStep: staffRole && !twoStep,
+    allowed: staffRole && twoStep,
+    isAdmin: role === "admin" && twoStep,
     firstName: (profile.full_name || profile.email).split(/[\s@]/)[0],
   };
 });
@@ -44,6 +49,7 @@ const loadStaff = cache(async () => {
 export async function getStaff(path = "/edusphereuser") {
   const staff = await loadStaff();
   if (!staff) redirect(`/sign-in?next=${encodeURIComponent(path)}`);
+  if (staff.needsTwoStep) redirect(twoStepPath(path));
   return staff;
 }
 

@@ -2,29 +2,52 @@ import type { NextConfig } from "next";
 
 const https = (host?: string) => (host ? `https://${host}` : "");
 
-// Address used in portal emails and sign-in links, fixed at build time from the host's
+// Address used in portal emails and sign-in links, fixed at build time from Vercel's
 // own variables, so production links to the main address and a preview to itself.
 // SITE_URL (set at launch to the real domain) always wins.
 const siteOrigin =
   process.env.SITE_URL ||
-  // Vercel
   (process.env.VERCEL_ENV === "production"
     ? https(process.env.VERCEL_PROJECT_PRODUCTION_URL)
     : https(process.env.VERCEL_BRANCH_URL) || https(process.env.VERCEL_URL)) ||
-  // Netlify
-  (process.env.CONTEXT === "production" ? process.env.URL : process.env.DEPLOY_PRIME_URL) ||
-  process.env.URL ||
   "";
 
+// Which outside services pages may load (security audit, 2 Dec 2026). Next.js needs its own
+// inline scripts. Spam check (Cloudflare), Google sign-in, the Cal.com booking calendar,
+// Instagram posts and the Google map. Uploads go straight to file storage (R2).
+// Vercel's preview toolbar is allowed on previews only.
+const preview = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com/gsi/ https://app.cal.com https://www.instagram.com${preview}`,
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  `connect-src 'self' https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com https://accounts.google.com/gsi/ https://app.cal.com https://www.instagram.com${preview}`,
+  `frame-src https://challenges.cloudflare.com https://accounts.google.com https://app.cal.com https://cal.com https://www.instagram.com https://www.google.com${preview}`,
+  "media-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "upgrade-insecure-requests",
+].join("; ");
+
 const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+  // Google sign-in opens a pop-up that must be able to reply
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+  // Trial first: the browser reports anything this would block, without blocking it
+  { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
 ];
 
 const nextConfig: NextConfig = {
   env: { SITE_ORIGIN: siteOrigin },
+  poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
   // Careers applications send a CV (up to 4 MB) with the form
@@ -47,7 +70,7 @@ const nextConfig: NextConfig = {
       ["./data/catalogue/*.json"],
     ]),
   ),
-  // Sent on every page, whichever host serves the site
+  // Sent on every page
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

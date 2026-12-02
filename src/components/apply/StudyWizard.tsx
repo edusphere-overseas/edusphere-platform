@@ -435,7 +435,7 @@ export function StudyWizard({
               Privacy policy
             </Link>
           </p>
-          {mode === "apply" && step === 2 && <Turnstile resetKey={applied} />}
+          {step === 2 && <Turnstile resetKey={mode === "apply" ? applied : elig} />}
         </fieldset>
 
         <div className="mt-7 grid gap-4">

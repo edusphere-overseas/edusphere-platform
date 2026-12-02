@@ -1,4 +1,4 @@
-import type { PortableTextBlock } from "@portabletext/types";
+import type { OldBlock } from "@/components/ui/RichText";
 import {
   defaultBanners,
   defaultHero,
@@ -65,7 +65,7 @@ export type OpenNowItem = {
   flag?: string | null;
   summary: string;
   /** written in the content panel (text with simple formatting), or from the old content area */
-  details?: PortableTextBlock[] | string | null;
+  details?: OldBlock[] | string | null;
   opensAt?: string | null;
   closesAt?: string | null;
   officialLink?: string | null;
@@ -440,7 +440,7 @@ export async function getLibrary(): Promise<Library> {
   };
 }
 
-export type Post = PostCard & { body?: PortableTextBlock[] | string | null; sourceLink?: string | null };
+export type Post = PostCard & { body?: OldBlock[] | string | null; sourceLink?: string | null };
 
 export async function getPost(slug: string): Promise<Post | null> {
   const p = ((await cmsPost(slug)) ?? null) as Post | null;

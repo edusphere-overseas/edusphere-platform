@@ -21,6 +21,8 @@ export async function GET(_: Request, { params }: RouteContext<"/media/[...path]
         "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
         "Content-Disposition": `${type.startsWith("image/") ? "inline" : "attachment"}; filename="${name}"`,
         "X-Content-Type-Options": "nosniff",
+        // A file opened on its own can't run scripts, even if it were made to look like a web page
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
       },
     });
   } catch (error) {

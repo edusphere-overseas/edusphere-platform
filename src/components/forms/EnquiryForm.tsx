@@ -3,6 +3,7 @@
 import { useId, useState, useSyncExternalStore } from "react";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons";
+import { Turnstile } from "@/components/portal/FormBits";
 import { submitEnquiry } from "@/lib/enquiry";
 import { whatsappHref } from "@/lib/links";
 import { EUROPE_AZ } from "@/lib/destinations";
@@ -48,7 +49,9 @@ const label = "block text-sm font-semibold text-white/85";
  */
 export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
   const id = useId();
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "invalid">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "invalid" | "busy" | "spam-check">("idle");
+  // A spam-check token works once, so a fresh check is made after each attempt
+  const [attempt, setAttempt] = useState(0);
   const intakes = useSyncExternalStore(noSubscribe, browserIntakes, () => serverIntakes);
   const query = useSyncExternalStore(noSubscribe, browserQuery, serverQuery);
   const fromUrl = new URLSearchParams(query).get("destination") ?? "";
@@ -72,11 +75,12 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
         setState("sent");
         form.reset();
       } else {
-        setState(result.reason === "invalid" ? "invalid" : "error");
+        setState(result.reason === "invalid" || result.reason === "busy" || result.reason === "spam-check" ? result.reason : "error");
       }
     } catch {
       setState("error");
     }
+    setAttempt((n) => n + 1);
   }
 
   if (state === "sent") {
@@ -197,9 +201,27 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
         </a>
       </p>
 
+      <Turnstile resetKey={attempt} />
+
       {state === "invalid" && (
         <p role="alert" className="rounded-xl border border-[#f08a8a]/40 bg-[#f08a8a]/10 px-4 py-3 text-sm text-white">
           Please check your name and phone number, and tick the consent box, then send again.
+        </p>
+      )}
+
+      {state === "busy" && (
+        <p role="alert" className="rounded-xl border border-[#f08a8a]/40 bg-[#f08a8a]/10 px-4 py-3 text-sm text-white">
+          We&apos;ve had several enquiries from your connection in a short time. Please try again in an hour, or{" "}
+          <a href={whatsappHref(whatsapp, "Hi Edusphere, I'd like to book a free consultation.")} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+            message us on WhatsApp
+          </a>
+          .
+        </p>
+      )}
+
+      {state === "spam-check" && (
+        <p role="alert" className="rounded-xl border border-[#f08a8a]/40 bg-[#f08a8a]/10 px-4 py-3 text-sm text-white">
+          Our automatic spam check didn&apos;t finish. Please wait a few seconds and send again.
         </p>
       )}
 

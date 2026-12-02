@@ -11,7 +11,7 @@ const STATUSES = ["new", "shortlisted", "interview", "offered", "hired", "reject
 
 async function adminActor() {
   const actor = await getActor();
-  return actor?.profile.role === "admin" ? actor : null;
+  return actor?.staff && actor.profile.role === "admin" ? actor : null;
 }
 
 /** Status and notes of a job application (admins only) */

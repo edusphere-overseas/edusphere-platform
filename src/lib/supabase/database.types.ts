@@ -1034,6 +1034,15 @@ export type Database = {
         Returns: string;
       };
       portal_context: { Args: { p_student?: string }; Returns: Json };
+      rate_limit_hit: {
+        Args: {
+          p_bucket: string;
+          p_key: string;
+          p_max: number;
+          p_window_seconds: number;
+        };
+        Returns: boolean;
+      };
       regenerate_link_code: {
         Args: Record<PropertyKey, never>;
         Returns: string;

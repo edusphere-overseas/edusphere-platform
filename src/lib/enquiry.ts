@@ -3,6 +3,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { portalConfigured } from "@/lib/supabase/env";
 import { sendEmail, staffInbox } from "@/lib/portal/email";
+import { LIMITS, withinLimit } from "@/lib/security/rate-limit";
+import { turnstileOk } from "@/lib/security/turnstile";
 
 /**
  * Website enquiry form. Saves the enquiry to the Supabase enquiry inbox (table "leads",
@@ -10,7 +12,7 @@ import { sendEmail, staffInbox } from "@/lib/portal/email";
  * Until Supabase is connected it answers "unavailable" and the form offers WhatsApp.
  */
 
-export type EnquiryResult = { ok: true } | { ok: false; reason: "invalid" | "unavailable" | "busy" };
+export type EnquiryResult = { ok: true } | { ok: false; reason: "invalid" | "unavailable" | "busy" | "spam-check" };
 
 const text = (form: FormData, key: string, max: number) =>
   String(form.get(key) ?? "")
@@ -41,6 +43,8 @@ export async function submitEnquiry(form: FormData): Promise<EnquiryResult> {
   if (!portalConfigured || !(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) {
     return { ok: false, reason: "unavailable" };
   }
+  if (!(await turnstileOk(form))) return { ok: false, reason: "spam-check" };
+  if (!(await withinLimit(LIMITS.enquiry))) return { ok: false, reason: "busy" };
 
   try {
     const db = createAdminClient();
