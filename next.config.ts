@@ -24,13 +24,12 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com https://accounts.google.com/gsi/ https://app.cal.com https://www.instagram.com${preview}`,
-  `frame-src https://challenges.cloudflare.com https://accounts.google.com https://app.cal.com https://cal.com https://www.instagram.com https://www.google.com${preview}`,
+  `frame-src https://challenges.cloudflare.com https://accounts.google.com https://app.cal.com https://cal.com https://www.instagram.com https://www.google.com https://maps.google.com${preview}`,
   "media-src 'self'",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
-  "upgrade-insecure-requests",
 ].join("; ");
 
 const securityHeaders = [
@@ -41,7 +40,10 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
   // Google sign-in opens a pop-up that must be able to reply
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
-  // Trial first: the browser reports anything this would block, without blocking it
+  // Enforced: parts that no page needs (plug-ins, other sites framing these pages, a changed base address)
+  { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests" },
+  // Trial: the full list of outside services. The browser reports anything it would block, without
+  // blocking it, until every page (sign-in, staff area, content panel) has been checked live.
   { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
 ];
 
