@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-01T23:02:03.238Z",
+  "generatedAt": "2026-12-03T06:49:01.360Z",
   "sources": {
     "australia": {
       "ok": true,
-      "universities": 592,
-      "courses": 16819,
+      "universities": 593,
+      "courses": 16573,
       "header": [
         "CRICOS Provider Code",
         "Institution Name",
@@ -31,7 +31,7 @@
         "Estimated Total Course Cost",
         "Expired"
       ],
-      "seconds": 4
+      "seconds": 1
     },
     "usa": {
       "ok": true,
@@ -40,24 +40,24 @@
       "via": "api (DEMO_KEY)",
       "partial": "stopped at page 10: 429",
       "bulkError": "403 Forbidden for https://ed-public-download.scorecard.network/downloads/Most-Recent-Cohorts-Institution_11022026.zip",
-      "seconds": 116
+      "seconds": 113
     },
     "uk": {
       "ok": true,
       "universities": 368,
-      "sponsorFile": "https://assets.publishing.service.gov.uk/media/6b095b11c49f083f621bd81d/SP_-_Student_and_Child_Student_Web_Register_-_2026-11-27.csv",
+      "sponsorFile": "https://assets.publishing.service.gov.uk/media/6b1001d1ca4cdd1152c695de/SP_-_Student_and_Child_Student_Web_Register_-_2026-12-02.csv",
       "undergraduate": 23159,
       "matched": 247,
       "discoverUniFile": "https://unistatsdatasetdownloadfunction.azurewebsites.net/api/UnistatsDatasetDownload",
-      "masters": 7707,
-      "mastersUniversities": 123,
-      "courses": 30866,
-      "seconds": 6
+      "masters": 7663,
+      "mastersUniversities": 125,
+      "courses": 30822,
+      "seconds": 8
     },
     "canada": {
       "ok": true,
       "universities": 1099,
-      "seconds": 3
+      "seconds": 2
     },
     "new-zealand": {
       "ok": false,
@@ -66,7 +66,7 @@
     },
     "europe": {
       "ok": false,
-      "error": "Wikidata Europe: only 9 universities",
+      "error": "Wikidata Europe: only 6 universities",
       "keptPrevious": true
     },
     "web": {
@@ -90,12 +90,12 @@
   },
   "rates": {
     "ok": true,
-    "date": "2026-12-01"
+    "date": "2026-12-02"
   },
   "counts": {
     "australia": {
-      "universities": 592,
-      "courses": 16819
+      "universities": 593,
+      "courses": 16573
     },
     "usa": {
       "universities": 1000,
@@ -103,7 +103,7 @@
     },
     "uk": {
       "universities": 368,
-      "courses": 30866
+      "courses": 30822
     },
     "canada": {
       "universities": 1099,
