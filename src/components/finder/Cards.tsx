@@ -59,7 +59,7 @@ function Stat({ label, value, muted }: { label: string; value: string; muted?: b
   return (
     <div className="min-w-0">
       <dt className="text-[0.7rem] font-semibold tracking-wide text-slate uppercase">{label}</dt>
-      <dd className={`mt-0.5 truncate text-sm font-bold ${muted ? "text-slate/80" : "text-deep"}`}>{value}</dd>
+      <dd className={`mt-0.5 truncate text-sm font-bold ${muted ? "text-slate" : "text-deep"}`}>{value}</dd>
     </div>
   );
 }

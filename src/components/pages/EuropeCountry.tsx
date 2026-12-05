@@ -100,12 +100,13 @@ export async function EuropeCountryPage({ country }: { country: EuropeCountry })
         <section className="border-b border-white/8 bg-deeper">
           <dl className="mx-auto grid max-w-7xl gap-px px-5 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
             {facts.map((x) => (
-              <div key={x.label} className="flex items-start gap-3.5 py-6">
-                <x.icon className="mt-0.5 h-5 w-5 shrink-0 text-teal-light" aria-hidden="true" />
-                <div>
-                  <dt className="text-xs font-bold uppercase tracking-[0.16em] text-white/50">{x.label}</dt>
-                  <dd className="mt-1.5 font-semibold text-white">{x.value}</dd>
-                </div>
+              // A label and its value per group (screen readers read them as a pair); the icon sits inside the label
+              <div key={x.label} className="relative py-6 pl-[2.125rem]">
+                <dt className="text-xs font-bold uppercase tracking-[0.16em] text-white/60">
+                  <x.icon className="absolute top-[1.625rem] left-0 h-5 w-5 text-teal-light" aria-hidden="true" />
+                  {x.label}
+                </dt>
+                <dd className="mt-1.5 font-semibold text-white">{x.value}</dd>
               </div>
             ))}
           </dl>
@@ -219,7 +220,7 @@ export async function EuropeCountryGrid({ title = "Choose a country in Europe" }
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate font-semibold text-white">{ct.name}</span>
-                  {n > 0 && <span className="block text-xs text-white/50">{fmt(n)} universities</span>}
+                  {n > 0 && <span className="block text-xs text-white/60">{fmt(n)} universities</span>}
                 </span>
               </Link>
             </li>

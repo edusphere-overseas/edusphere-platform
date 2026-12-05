@@ -208,7 +208,7 @@ export function Destinations({ items, whatsapp }: { items: Destination[]; whatsa
             intro="Each destination has its own rhythm of intakes, costs and visas. We know them well, and we'll help you weigh them honestly."
           />
           <Reveal delay={0.1} className="flex items-center gap-5 text-sm">
-            <span className="text-white/50">Tap a card for intakes</span>
+            <span className="text-white/60">Tap a card for intakes</span>
             <Link href="/destinations" className="group inline-flex items-center gap-1.5 font-semibold text-teal-light hover:underline">
               All destinations
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />

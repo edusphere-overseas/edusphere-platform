@@ -22,7 +22,7 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://accounts.google.com/gsi/ https://app.cal.com https://www.instagram.com${preview}`,
   "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
+  "font-src 'self' data: https://cal.com https://app.cal.com",
   `connect-src 'self' https://*.r2.cloudflarestorage.com https://challenges.cloudflare.com https://accounts.google.com/gsi/ https://app.cal.com https://www.instagram.com${preview}`,
   `frame-src https://challenges.cloudflare.com https://accounts.google.com https://app.cal.com https://cal.com https://www.instagram.com https://www.google.com https://maps.google.com${preview}`,
   "media-src 'self'",
@@ -40,10 +40,15 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
   // Google sign-in opens a pop-up that must be able to reply
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
-  // Enforced: parts that no page needs (plug-ins, other sites framing these pages, a changed base address)
+  // Enforced everywhere: the full list of outside services (checked live on every public page and the
+  // sign-in pages in Chrome, Firefox and Safari engines at launch, 5 Dec 2026).
+  { key: "Content-Security-Policy", value: `${contentSecurityPolicy}; upgrade-insecure-requests` },
+];
+
+// Staff area and content panel: only the parts no page needs are enforced, and the full list stays
+// a trial (report-only) until staff have used every screen after setting up two-step sign-in.
+const staffHeaders = [
   { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests" },
-  // Trial: the full list of outside services. The browser reports anything it would block, without
-  // blocking it, until every page (sign-in, staff area, content panel) has been checked live.
   { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
 ];
 
@@ -72,9 +77,15 @@ const nextConfig: NextConfig = {
       ["./data/catalogue/*.json"],
     ]),
   ),
-  // Sent on every page
+  // Sent on every page; the staff rules come last so they replace the policy there
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/edusphereuser", headers: staffHeaders },
+      { source: "/edusphereuser/:path*", headers: staffHeaders },
+      { source: "/eduspherepanel", headers: staffHeaders },
+      { source: "/eduspherepanel/:path*", headers: staffHeaders },
+    ];
   },
   turbopack: {
     rules: {

@@ -60,7 +60,7 @@ export function UkOnshore({ programmes, whatsapp }: { programmes: SiteContent["o
                   <span className="text-[0.95rem] leading-relaxed text-white/85">{p}</span>
                 </li>
               ))}
-              <li className="px-1 pt-2 text-xs leading-relaxed text-white/50">
+              <li className="px-1 pt-2 text-xs leading-relaxed text-white/60">
                 UK immigration advice is given only by advisers regulated to provide it.
               </li>
             </ul>

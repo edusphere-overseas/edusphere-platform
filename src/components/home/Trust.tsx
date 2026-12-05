@@ -64,7 +64,7 @@ export function Trust({ stats }: { stats: Stat[] }) {
                       <span className="text-teal-light">{p.suffix}</span>
                     </>
                   ) : (
-                    <span className="transition-opacity duration-700" style={{ opacity: 0.25 + 0.75 * t }}>
+                    <span className="transition-opacity duration-700" style={{ opacity: 0.6 + 0.4 * t }}>
                       {s.value}
                     </span>
                   )}

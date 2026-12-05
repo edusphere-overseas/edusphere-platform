@@ -30,7 +30,7 @@ export function OfficeCard({ office: o, withMap }: { office: Office; withMap: bo
           </span>
         </div>
         <p className="mt-4 flex items-start gap-3 text-white/85">
-          <MapPin className="mt-1 h-5 w-5 shrink-0 text-white/50" aria-hidden="true" />
+          <MapPin className="mt-1 h-5 w-5 shrink-0 text-white/60" aria-hidden="true" />
           <span>
             {o.legalName && <span className="block font-bold text-white">{o.legalName}</span>}
             {o.addressLines.map((l) => (
@@ -42,7 +42,7 @@ export function OfficeCard({ office: o, withMap }: { office: Office; withMap: bo
         </p>
         {o.hours.length > 0 && (
           <div className="mt-4 flex items-start gap-3 text-sm text-white/75">
-            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-white/50" aria-hidden="true" />
+            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-white/60" aria-hidden="true" />
             <ul className="grid gap-0.5">
               {o.hours.map((h) => (
                 <li key={h}>{h}</li>
@@ -58,7 +58,7 @@ export function OfficeCard({ office: o, withMap }: { office: Office; withMap: bo
                   href={ct.kind === "email" ? `mailto:${ct.value}` : ct.kind === "whatsapp" ? whatsappHref(ct.value) : telHref(ct.value)}
                   className="text-white/75 transition hover:text-white"
                 >
-                  <span className="text-white/45">{ct.label}: </span>
+                  <span className="text-white/60">{ct.label}: </span>
                   {ct.value}
                 </a>
               </li>
@@ -125,7 +125,7 @@ export function Contact({
               <CalendarDays className="h-6 w-6" aria-hidden="true" />
               <span className="flex-1">
                 <span className="block font-bold">Book a time online</span>
-                <span className="block text-sm text-white/80">Video call, phone call or at our office</span>
+                <span className="block text-sm text-white">Video call, phone call or at our office</span>
               </span>
               <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
             </Link>

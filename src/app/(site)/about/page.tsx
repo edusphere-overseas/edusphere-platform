@@ -82,10 +82,10 @@ export default async function AboutPage() {
                   </div>
                   <h3 className="mt-4 text-lg font-bold text-white">{m.name}</h3>
                   <p className="text-sm font-semibold text-teal-light">{m.role}</p>
-                  {m.office && <p className="mt-1 text-xs text-white/50">{m.office}</p>}
+                  {m.office && <p className="mt-1 text-xs text-white/60">{m.office}</p>}
                   {m.bio && <p className="mt-2.5 text-sm leading-relaxed text-white/65">{m.bio}</p>}
                   {m.languages && m.languages.length > 0 && (
-                    <p className="mt-2 text-xs text-white/50">Speaks {m.languages.join(", ")}</p>
+                    <p className="mt-2 text-xs text-white/60">Speaks {m.languages.join(", ")}</p>
                   )}
                 </Reveal>
               ))}
@@ -135,7 +135,7 @@ export default async function AboutPage() {
                   </span>
                 </div>
                 <p className="mt-4 flex items-start gap-2.5 text-sm leading-relaxed text-white/75">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-white/45" aria-hidden="true" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-white/60" aria-hidden="true" />
                   {o.addressLines.join(", ")}
                 </p>
               </Reveal>

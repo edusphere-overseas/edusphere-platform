@@ -51,7 +51,7 @@ export default async function ServicesPage() {
                   <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal/30 to-navy/40 text-teal-light ring-1 ring-white/10">
                     <ServiceIcon name={s.icon} className="h-6 w-6" />
                   </span>
-                  <p className="mt-5 text-xs font-bold uppercase tracking-[0.2em] text-white/40">{String(i + 1).padStart(2, "0")}</p>
+                  <p className="mt-5 text-xs font-bold uppercase tracking-[0.2em] text-white/60">{String(i + 1).padStart(2, "0")}</p>
                   <h2 className="mt-1.5 text-2xl font-extrabold tracking-[-0.02em] text-white sm:text-3xl">{s.title}</h2>
                   <p className="mt-3 text-[0.97rem] leading-relaxed text-white/70">{s.description}</p>
                   <div className="mt-6 flex flex-wrap gap-2.5">

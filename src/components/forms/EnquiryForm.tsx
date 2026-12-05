@@ -40,7 +40,7 @@ const browserQuery = () => window.location.search;
 const serverQuery = () => "";
 
 const field =
-  "mt-2 block w-full rounded-xl border border-white/15 bg-deep/60 px-4 py-3 text-base text-white placeholder:text-white/35 transition focus:border-teal-light focus:outline-none focus:ring-2 focus:ring-teal-light/30";
+  "mt-2 block w-full rounded-xl border border-white/15 bg-deep/60 px-4 py-3 text-base text-white placeholder:text-white/55 transition focus:border-teal-light focus:outline-none focus:ring-2 focus:ring-teal-light/30";
 const label = "block text-sm font-semibold text-white/85";
 
 /**
@@ -122,7 +122,7 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
       </div>
 
       <label className={label}>
-        Email <span className="font-normal text-white/45">(optional)</span>
+        Email <span className="font-normal text-white/60">(optional)</span>
         <input name="email" type="email" autoComplete="email" className={field} placeholder="you@example.com" />
       </label>
 
@@ -186,7 +186,7 @@ export function EnquiryForm({ destinations, offices, whatsapp }: Props) {
       </div>
 
       <label className={label}>
-        Anything you&apos;d like us to know? <span className="font-normal text-white/45">(optional)</span>
+        Anything you&apos;d like us to know? <span className="font-normal text-white/60">(optional)</span>
         <textarea name="message" rows={4} className={field} placeholder="Course interests, budget, questions from parents…" />
       </label>
 

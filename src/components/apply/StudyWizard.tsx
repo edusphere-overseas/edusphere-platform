@@ -324,6 +324,7 @@ export function StudyWizard({
               </div>
               <input
                 name="score"
+                aria-label={`Your marks (${scale === "percent" ? "percentage" : scale === "cgpa10" ? "CGPA out of 10" : "GPA out of 4"})`}
                 type="number"
                 inputMode="decimal"
                 min={0}

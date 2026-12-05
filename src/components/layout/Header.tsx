@@ -115,7 +115,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
           }`}
         />
         <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-5 sm:px-8 2xl:gap-6">
-          <Link href="/" aria-label="Edusphere Overseas home" className="rounded-lg" onClick={() => setOpen(false)}>
+          <Link href="/" className="rounded-lg" onClick={() => setOpen(false)}>
             <Logo introTarget />
           </Link>
 
@@ -154,7 +154,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
                             <img src={`/flags/${d.flag}.svg`} alt="" className="h-5 w-7 shrink-0 rounded-[3px] object-cover ring-1 ring-white/20" />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-sm font-bold">{d.name}</span>
-                              <span className="block text-xs text-white/45">{fmt(d.universities)} universities</span>
+                              <span className="block text-xs text-white/60">{fmt(d.universities)} universities</span>
                             </span>
                             <ChevronRight className={`h-4 w-4 shrink-0 transition ${d.id === current.id ? "text-teal-light" : "opacity-0"}`} aria-hidden="true" />
                           </Link>
@@ -169,7 +169,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
                       {current.summary && <p className="mt-1 max-w-xl text-sm leading-snug text-white/55">{current.summary}</p>}
                       {current.parts ? (
                         <div className="mt-5">
-                          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/45">Choose a country</p>
+                          <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/60">Choose a country</p>
                           <ul className="mt-3 grid grid-cols-3 gap-x-4 gap-y-1 2xl:grid-cols-4">
                             {current.parts.map((p) => (
                               <li key={p.id}>
@@ -181,7 +181,7 @@ export function Header({ nav, study }: { nav: NavItem[]; study: StudyMenuProps }
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img src={`/flags/${p.flag}.svg`} alt="" className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-white/15" />
                                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                                  {p.universities > 0 && <span className="text-xs text-white/35">{p.universities}</span>}
+                                  {p.universities > 0 && <span className="text-xs text-white/55">{p.universities}</span>}
                                 </Link>
                               </li>
                             ))}

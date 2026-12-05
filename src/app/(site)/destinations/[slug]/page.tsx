@@ -122,12 +122,13 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
         <section className="border-b border-white/8 bg-deeper">
           <dl className={`mx-auto grid max-w-7xl gap-px px-5 sm:px-8 ${facts.length > 1 ? "sm:grid-cols-2 lg:grid-cols-3" : ""}`}>
             {facts.map((f) => (
-              <div key={f.label} className="flex items-start gap-3.5 py-6">
-                <f.icon className="mt-0.5 h-5 w-5 shrink-0 text-teal-light" aria-hidden="true" />
-                <div>
-                  <dt className="text-xs font-bold uppercase tracking-[0.16em] text-white/50">{f.label}</dt>
-                  <dd className="mt-1.5 font-semibold text-white">{f.value}</dd>
-                </div>
+              // A label and its value per group (screen readers read them as a pair); the icon sits inside the label
+              <div key={f.label} className="relative py-6 pl-[2.125rem]">
+                <dt className="text-xs font-bold uppercase tracking-[0.16em] text-white/60">
+                  <f.icon className="absolute top-[1.625rem] left-0 h-5 w-5 text-teal-light" aria-hidden="true" />
+                  {f.label}
+                </dt>
+                <dd className="mt-1.5 font-semibold text-white">{f.value}</dd>
               </div>
             ))}
           </dl>
@@ -190,7 +191,7 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
                     </li>
                   ))}
                 </ol>
-                <p className="mt-6 text-sm text-white/50">
+                <p className="mt-6 text-sm text-white/60">
                   Every application is different. We give you a checklist for your exact situation and check it against the official rules.
                 </p>
               </Reveal>
@@ -233,10 +234,10 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
                     <li key={u._id} className="flex items-center justify-between gap-3 text-sm">
                       <span className="text-white/85">
                         {u.name}
-                        {u.city && <span className="text-white/45"> · {u.city}</span>}
+                        {u.city && <span className="text-white/60"> · {u.city}</span>}
                       </span>
                       {u.website && (
-                        <a href={u.website} target="_blank" rel="noopener noreferrer" aria-label={`${u.name} website`} className="text-white/50 hover:text-white">
+                        <a href={u.website} target="_blank" rel="noopener noreferrer" aria-label={`${u.name} website`} className="text-white/60 hover:text-white">
                           <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                         </a>
                       )}
@@ -288,7 +289,7 @@ export default async function DestinationPage({ params }: PageProps<"/destinatio
                     ))}
                   </ul>
                 )}
-                {d.lastChecked && <p className="mt-4 text-xs text-white/45">Facts last checked on {formatDate(d.lastChecked)}</p>}
+                {d.lastChecked && <p className="mt-4 text-xs text-white/60">Facts last checked on {formatDate(d.lastChecked)}</p>}
               </Reveal>
             )}
           </aside>

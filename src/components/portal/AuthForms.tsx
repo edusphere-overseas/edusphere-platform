@@ -176,7 +176,7 @@ function GoogleLogo() {
 function Divider() {
   if (!googleOn) return null;
   return (
-    <div className="my-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate/70">
+    <div className="my-5 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate">
       <span className="h-px flex-1 bg-slate/20" />
       or
       <span className="h-px flex-1 bg-slate/20" />
@@ -331,7 +331,7 @@ function RoleChoice({ role, setRole }: { role: string; setRole: (r: "student" | 
             <input type="radio" name="role-choice" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
             <Icon className={`h-6 w-6 ${role === value ? "text-teal" : "text-slate"}`} aria-hidden="true" />
             <span className="text-sm font-bold text-deep">{title}</span>
-            <span className="text-xs leading-snug text-slate">{text}</span>
+            <span className="text-xs leading-snug text-deep/70">{text}</span>
           </label>
         ))}
       </div>

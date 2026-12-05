@@ -32,7 +32,7 @@ function Item({ s }: { s: Library["scholarships"][number] }) {
             Deadline {formatDate(s.deadline)}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/50">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/60">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
             Checked {formatDate(s.lastChecked)}

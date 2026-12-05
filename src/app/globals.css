@@ -10,7 +10,7 @@
 @theme {
   --color-navy: #2c6085;        /* logo cap */
   --color-navy-light: #5a9bd1;  /* cap on dark backgrounds */
-  --color-teal: #449aa8;        /* logo base */
+  --color-teal: #357883;        /* logo base, deepened so white text on it is readable (WCAG AA 5:1) */
   --color-teal-light: #5cc0cf;  /* base on dark backgrounds */
   --color-deep: #0d2236;        /* main dark background */
   --color-deeper: #08182a;

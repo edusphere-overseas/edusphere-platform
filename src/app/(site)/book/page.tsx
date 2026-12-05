@@ -49,7 +49,7 @@ export default async function BookPage() {
 
           <Reveal delay={0.08} className="grid content-start gap-8">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-white/50">Three ways to meet</h2>
+              <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-white/60">Three ways to meet</h2>
               <ul className="mt-4 grid gap-3">
                 {ways.map((w) => (
                   <li key={w.title} className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
@@ -64,7 +64,7 @@ export default async function BookPage() {
             </div>
 
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-white/50">What we&apos;ll cover</h2>
+              <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-white/60">What we&apos;ll cover</h2>
               <ul className="mt-4 grid gap-2.5">
                 {covered.map((t) => (
                   <li key={t} className="flex items-start gap-2.5 text-white/80">

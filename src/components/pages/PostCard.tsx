@@ -19,8 +19,8 @@ export function PostCard({ p, featured = false }: { p: Post; featured?: boolean 
       <span className="flex flex-1 flex-col p-6">
         <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em]">
           <span className={event ? "text-[#f5c26b]" : "text-teal-light"}>{event ? "Event" : "News"}</span>
-          <span className="text-white/35">·</span>
-          <time dateTime={p.date} className="text-white/50">
+          <span className="text-white/55">·</span>
+          <time dateTime={p.date} className="text-white/60">
             {formatDate(p.date)}
           </time>
         </span>

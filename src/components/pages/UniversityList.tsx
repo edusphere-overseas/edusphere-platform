@@ -35,7 +35,7 @@ export function UniversityList({ items, countries }: { items: Uni[]; countries: 
           ))}
         </div>
       )}
-      <p className="mt-6 text-sm text-white/50" aria-live="polite">
+      <p className="mt-6 text-sm text-white/60" aria-live="polite">
         {shown.length} {shown.length === 1 ? "university" : "universities"}
       </p>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

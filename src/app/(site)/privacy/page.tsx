@@ -55,14 +55,14 @@ export default async function PrivacyPage() {
         }
         intro={`How ${c.companyName} collects, uses, shares and protects your information when you visit our website, contact us, or use the student and parent portal.`}
       >
-        <p className="text-sm text-white/50">Last updated {LAST_UPDATED}</p>
+        <p className="text-sm text-white/70">Last updated {LAST_UPDATED}</p>
       </PageHero>
 
       <section className="py-16 sm:py-20">
         <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[16rem_1fr]">
           <nav aria-label="On this page" className="hidden lg:block">
             <div className="sticky top-28 rounded-3xl border border-white/10 bg-white/[0.03] p-5">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/50">On this page</p>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">On this page</p>
               <ol className="mt-4 grid gap-2.5 text-sm">
                 {toc.map(([id, label]) => (
                   <li key={id}>

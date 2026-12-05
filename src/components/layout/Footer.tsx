@@ -64,7 +64,7 @@ export function Footer({ content: c }: { content: SiteContent }) {
           { title: "Edusphere", links: company },
         ].map((col) => (
           <div key={col.title}>
-            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-white/50">{col.title}</h2>
+            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">{col.title}</h2>
             <ul className="mt-5 grid gap-3 text-sm">
               {col.links.map((l) => (
                 <li key={l.href}>
@@ -78,7 +78,7 @@ export function Footer({ content: c }: { content: SiteContent }) {
         ))}
 
         <div>
-          <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-white/50">Contact</h2>
+          <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">Contact</h2>
           <ul className="mt-5 grid gap-3 text-sm">
             {phones.map((p) => (
               <li key={`${p.kind}-${p.value}`}>
@@ -88,7 +88,7 @@ export function Footer({ content: c }: { content: SiteContent }) {
                   rel={p.kind === "whatsapp" ? "noopener noreferrer" : undefined}
                   className="text-white/75 transition hover:text-white"
                 >
-                  <span className="block text-[0.7rem] uppercase tracking-[0.14em] text-white/40">{p.label}</span>
+                  <span className="block text-[0.7rem] uppercase tracking-[0.14em] text-white/60">{p.label}</span>
                   {p.value}
                 </a>
               </li>
@@ -96,7 +96,7 @@ export function Footer({ content: c }: { content: SiteContent }) {
             {emails.map((e) => (
               <li key={e.value}>
                 <a href={`mailto:${e.value}`} className="break-all text-white/75 transition hover:text-white">
-                  <span className="block text-[0.7rem] uppercase tracking-[0.14em] text-white/40">{e.label}</span>
+                  <span className="block text-[0.7rem] uppercase tracking-[0.14em] text-white/60">{e.label}</span>
                   {e.value}
                 </a>
               </li>
@@ -105,7 +105,7 @@ export function Footer({ content: c }: { content: SiteContent }) {
         </div>
 
         <div>
-          <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-white/50">Offices</h2>
+          <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">Offices</h2>
           <ul className="mt-5 grid gap-5 text-sm">
             {c.offices.map((o) => (
               <li key={o.id} className="text-white/75">
@@ -122,10 +122,10 @@ export function Footer({ content: c }: { content: SiteContent }) {
       </div>
 
       <div className="border-t border-white/8">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <p>
             © {COPYRIGHT_YEAR} {legal}. All rights reserved.{" "}
-            <Link href="/privacy" className="ml-2 text-white/60 underline-offset-4 transition hover:text-white hover:underline">
+            <Link href="/privacy" className="ml-2 text-white/85 underline underline-offset-4 transition hover:text-white">
               Privacy policy
             </Link>
           </p>

@@ -29,7 +29,7 @@ export function renderEmail({ heading, lines, button }: Email) {
 <tr><td style="padding:28px">
 <h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;color:#0d2236">${esc(heading)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#333">${esc(l)}</p>`).join("")}
-${button ? `<p style="margin:22px 0 6px"><a href="${esc(url)}" style="display:inline-block;background:#449aa8;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">${esc(button.label)}</a></p>` : ""}
+${button ? `<p style="margin:22px 0 6px"><a href="${esc(url)}" style="display:inline-block;background:#357883;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:999px">${esc(button.label)}</a></p>` : ""}
 </td></tr>
 <tr><td style="padding:16px 28px 24px;font-size:12px;line-height:1.5;color:#777;border-top:1px solid #eef1f4">You're receiving this because you have an account on the Edusphere Overseas student and parent portal.</td></tr>
 </table></td></tr></table></body></html>`;

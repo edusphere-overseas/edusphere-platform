@@ -27,7 +27,9 @@ export const metadata: Metadata = {
     description: site.description,
     locale: "en_IN",
   },
-  robots: { index: false, follow: false }, // switch on at launch (Step 8)
+  // Search engines index the site once SITE_LAUNCHED=true is set in Vercel (launched 5 Dec 2026).
+  // The old vercel.app address is kept out of search by a header in vercel.json.
+  robots: process.env.SITE_LAUNCHED === "true" ? { index: true, follow: true } : { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

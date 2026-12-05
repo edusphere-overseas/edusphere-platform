@@ -137,7 +137,7 @@ async function University({ params }: { params: PageProps<"/universities/[id]">[
         <div aria-hidden="true" className="pointer-events-none absolute -top-48 -right-40 -z-10 h-[34rem] w-[34rem] rounded-full bg-teal/20 blur-[120px]" />
         <div className="mx-auto max-w-7xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12 sm:pb-16">
           <nav aria-label="Breadcrumb">
-            <ol className="flex flex-wrap items-center gap-1 text-sm text-white/50">
+            <ol className="flex flex-wrap items-center gap-1 text-sm text-white/70">
               <li>
                 <Link href="/" className="hover:text-white">
                   Home

@@ -21,7 +21,7 @@ export function PageHero({ eyebrow, title, intro, crumbs = [], flag, children, a
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-56 -left-40 -z-10 h-[28rem] w-[28rem] rounded-full bg-navy/35 blur-[120px]" />
       <div className="mx-auto max-w-7xl px-5 pt-8 pb-14 sm:px-8 sm:pt-12 sm:pb-20">
         <nav aria-label="Breadcrumb" className="hero-in" style={{ ["--d" as string]: "0s" }}>
-          <ol className="flex flex-wrap items-center gap-1 text-sm text-white/50">
+          <ol className="flex flex-wrap items-center gap-1 text-sm text-white/70">
             <li>
               <Link href="/" className="transition hover:text-white">
                 Home

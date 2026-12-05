@@ -44,12 +44,12 @@ export default async function ContactPage() {
           </Reveal>
 
           <Reveal delay={0.08} className="grid content-start gap-3">
-            <h2 className="mb-2 text-sm font-bold uppercase tracking-[0.2em] text-white/50">Or reach us directly</h2>
+            <h2 className="mb-2 text-sm font-bold uppercase tracking-[0.2em] text-white/60">Or reach us directly</h2>
             <Link href="/book" className="flex items-center gap-4 rounded-2xl bg-teal px-5 py-4 text-white transition hover:bg-teal-light">
               <CalendarDays className="h-6 w-6" aria-hidden="true" />
               <span>
                 <span className="block font-bold">Book a time online</span>
-                <span className="block text-sm text-white/80">Free 30-minute consultation</span>
+                <span className="block text-sm text-white">Free 30-minute consultation</span>
               </span>
             </Link>
             <a
