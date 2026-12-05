@@ -67,7 +67,7 @@ export const offices: Office[] = [
     googleBusinessUrl: "https://www.google.com/search?kgmid=%2Fg%2F11kh_rb7qt",
     timeZone: "Asia/Kolkata",
     phones: [{ label: "Admissions", display: "+91 81294 40282", tel: "+918129440282" }],
-    emails: [{ label: "General enquiries", address: "edusphereoverseas@gmail.com" }],
+    emails: [{ label: "General enquiries", address: "info@edusphereoverseas.com" }],
     showOnWebsite: true,
   },
 ];

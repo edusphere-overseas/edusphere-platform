@@ -24,7 +24,7 @@ export default async function PrivacyPage() {
   const email =
     c.contacts.find((x) => x.kind === "email" && x.primary)?.value ??
     c.contacts.find((x) => x.kind === "email")?.value ??
-    "edusphereoverseas@gmail.com";
+    "info@edusphereoverseas.com";
   const office = c.offices[0];
   const address = office ? office.addressLines.join(", ") : "Mangaluru, Karnataka, India";
 

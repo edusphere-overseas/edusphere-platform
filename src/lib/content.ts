@@ -195,7 +195,7 @@ function defaults(): SiteContent {
     whatsappMessage: site.whatsapp.defaultMessage,
     contacts: [
       { kind: "phone", label: "Admissions", value: "+91 81294 40282", primary: true },
-      { kind: "email", label: "General enquiries", value: "edusphereoverseas@gmail.com", primary: true },
+      { kind: "email", label: "General enquiries", value: "info@edusphereoverseas.com", primary: true },
     ],
     socialLinks: [
       ...site.social.map((s) => ({ platform: s.id, handle: s.handle, url: s.url })),
