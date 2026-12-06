@@ -16,7 +16,7 @@ export type Row = { id: string; type: string; data: Record<string, unknown>; pos
 async function rows(): Promise<Row[] | null> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("days"); // saves refresh at once; daily only for start/end dates
   if (!portalConfigured) return null;
   try {
     const db = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -138,7 +138,7 @@ export async function cmsReady() {
 export async function cmsSite() {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("days"); // saves refresh at once; daily only for start/end dates
   const all = await rows();
   const settings = all?.find((r) => r.type === "siteSettings");
   if (!all || !settings) return null;
@@ -317,7 +317,7 @@ function reviews(all: Row[]) {
 export async function cmsLibrary() {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("days"); // saves refresh at once; daily only for start/end dates
   const all = await rows();
   if (!all?.some((r) => r.type === "siteSettings")) return null;
   const now = Date.now();
@@ -364,7 +364,7 @@ export async function cmsLibrary() {
 export async function cmsPost(slug: string) {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("days"); // saves refresh at once; daily only for start/end dates
   const all = await rows();
   if (!all?.some((r) => r.type === "siteSettings")) return undefined;
   const r = posts(all).find((p) => s(p.data.slug) === slug);
@@ -394,7 +394,7 @@ export type Vacancy = {
 export async function cmsVacancies(): Promise<Vacancy[]> {
   "use cache";
   cacheTag(CONTENT_TAG);
-  cacheLife("minutes");
+  cacheLife("days"); // saves refresh at once; daily only for start/end dates
   const all = await rows();
   const today = new Date().toISOString().slice(0, 10);
   return byType(all ?? [], "vacancy")

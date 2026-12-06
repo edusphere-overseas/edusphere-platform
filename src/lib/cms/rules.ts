@@ -12,7 +12,7 @@ export type RuleRow = { country: string; level: string; min: number; competitive
 export async function ruleEdits(): Promise<RuleRow[]> {
   "use cache";
   cacheTag(RULES_TAG);
-  cacheLife("hours");
+  cacheLife("days"); // saves refresh at once
   if (!portalConfigured) return [];
   try {
     const db = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });

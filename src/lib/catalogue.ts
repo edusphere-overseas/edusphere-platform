@@ -111,7 +111,7 @@ export type CourseEdit = {
 export async function catalogueEdits(): Promise<{ version: string; universities: UniversityEdit[]; courses: CourseEdit[] }> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("hours");
+  cacheLife("weeks"); // panel edits refresh at once
   if (!portalConfigured) return { version: "none", universities: [], courses: [] };
   try {
     const db = createDb(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -579,7 +579,7 @@ export function durationText(months: number) {
 export async function catalogueSummary() {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("days");
+  cacheLife("weeks"); // data changes monthly (new deploy) or via panel edits
   const counts = await catalogueCounts();
   const total = Object.values(counts).reduce((a, c) => ({ universities: a.universities + c.universities, courses: a.courses + c.courses }), { universities: 0, courses: 0 });
   return { counts, total, updated: await catalogueUpdated() };
@@ -614,7 +614,7 @@ export type EuropeCountryStats = { universities: number; courses: number; cities
 export async function europeCountryStats(): Promise<Record<string, EuropeCountryStats>> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("days");
+  cacheLife("weeks"); // data changes monthly (new deploy) or via panel edits
   const { list } = await loadStore();
   const out: Record<string, EuropeCountryStats & { cityCount: Map<string, number> }> = {};
   for (const { item } of list) {
@@ -636,7 +636,7 @@ export async function europeCountryStats(): Promise<Record<string, EuropeCountry
 export async function topUniversitiesIn(country: string, place: string, limit = 6): Promise<UniversityHit[]> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("days");
+  cacheLife("weeks"); // data changes monthly (new deploy) or via panel edits
   if (!isCountry(country)) return [];
   return (await listUniversities({ q: "", country, levels: [], subjects: [], locations: [place], fee: "", types: [] }, { limit })).items;
 }
@@ -645,7 +645,7 @@ export async function topUniversitiesIn(country: string, place: string, limit = 
 export async function studyMenu(): Promise<StudyMenuCountry[]> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("days");
+  cacheLife("weeks"); // data changes monthly (new deploy) or via panel edits
   const { list, byId } = await loadStore();
   const counts = await catalogueCounts();
   return CATALOGUE_COUNTRIES.map((c) => {
@@ -676,7 +676,7 @@ export async function studyMenu(): Promise<StudyMenuCountry[]> {
 export async function topUniversities(country: string, limit = 6): Promise<UniversityHit[]> {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("days");
+  cacheLife("weeks"); // data changes monthly (new deploy) or via panel edits
   if (!isCountry(country)) return [];
   const all = (await listUniversities({ q: "", country, levels: [], subjects: [], locations: [], fee: "", types: [] }, { limit: 5000 })).items;
   const featured = FEATURED[country] ?? [];
@@ -688,7 +688,7 @@ export async function topUniversities(country: string, limit = 6): Promise<Unive
 export async function universityDetails(id: string) {
   "use cache";
   cacheTag(CATALOGUE_TAG);
-  cacheLife("days");
+  cacheLife("weeks"); // data changes monthly (new deploy) or via panel edits
   const { byId, stats, inr } = await loadStore();
   const u = byId.get(id);
   if (!u) return null;
