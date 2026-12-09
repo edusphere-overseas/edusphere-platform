@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isCountry, searchCourses, searchUniversities } from "@/lib/catalogue";
 
 /**
- * Search for the university and course pickers on the apply and portal forms.
+ * Search for the university and course pickers on the apply and portal forms, and the phone app.
  *   /api/catalogue?kind=universities&country=uk&q=leeds
  *   /api/catalogue?kind=universities&country=europe&place=Germany&q=munich
  *   /api/catalogue?kind=courses&u=uk-10003861&q=computer
@@ -11,7 +11,8 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const q = (sp.get("q") ?? "").slice(0, 80);
   const country = sp.get("country") ?? "";
-  const headers = { "cache-control": "public, max-age=300, s-maxage=3600" };
+  // Public data; the phone app's web preview (another address) reads it too
+  const headers = { "cache-control": "public, max-age=300, s-maxage=3600", "access-control-allow-origin": "*" };
 
   if (sp.get("kind") === "courses") {
     const u = sp.get("u") ?? "";

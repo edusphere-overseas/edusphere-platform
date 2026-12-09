@@ -45,6 +45,16 @@ const securityHeaders = [
   { key: "Content-Security-Policy", value: `${contentSecurityPolicy}; upgrade-insecure-requests` },
 ];
 
+// The phone app's spam-check page (/app-check) is the one page that may be shown inside another
+// page: the app's web preview on Expo hosting, and a local test copy. The phone app itself opens it
+// directly. (With frame-ancestors set, browsers ignore the X-Frame-Options header.)
+const appCheckHeaders = [
+  {
+    key: "Content-Security-Policy",
+    value: `${contentSecurityPolicy.replace("frame-ancestors 'none'", "frame-ancestors 'self' https://*.expo.app http://localhost:8081")}; upgrade-insecure-requests`,
+  },
+];
+
 // Staff area and content panel: only the parts no page needs are enforced, and the full list stays
 // a trial (report-only) until staff have used every screen after setting up two-step sign-in.
 const staffHeaders = [
@@ -85,6 +95,7 @@ const nextConfig: NextConfig = {
       { source: "/edusphereuser/:path*", headers: staffHeaders },
       { source: "/eduspherepanel", headers: staffHeaders },
       { source: "/eduspherepanel/:path*", headers: staffHeaders },
+      { source: "/app-check", headers: appCheckHeaders },
     ];
   },
   turbopack: {
