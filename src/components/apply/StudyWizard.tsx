@@ -565,6 +565,12 @@ function EligibilityResultView({
         return;
       }
     }
+    // Each Apply needs a fresh spam-check token (a token works only once). Wait for it, or ask for the tick box.
+    const check = panel.current.elements.namedItem("cf-turnstile-response");
+    if (check && "value" in check && !String(check.value)) {
+      setLocal("Please wait a moment for the spam check to finish. If a “Verify you are human” box appears above, tick it, then press Apply again.");
+      return;
+    }
     onApply(panel.current, pick, result.headline);
   };
 
@@ -635,6 +641,7 @@ function EligibilityResultView({
               : "We create your student portal account with the details you've given, add the university to your application, and your counsellor calls you."}
           </p>
         </div>
+        {!portalUser && <Turnstile resetKey={applyState} />}
         {!portalUser && needsDob && (
           <label className={`${label} max-w-xs`}>
             Date of birth
@@ -693,8 +700,6 @@ function EligibilityResultView({
               Choose a different university
             </button>
           ))}
-
-        {!portalUser && <Turnstile resetKey={applyState} />}
         <FormError message={local || applyError} />
       </form>
 
